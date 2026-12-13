@@ -162,6 +162,12 @@ On the Progress tab the CGPA chart is pinned above the scrolling plan (`StatsBod
 - `source.dart` also holds `CalQuery` (from, to, today, filter). `query.dart`: `expand` (merge, filter, clamp, sort: date, all-day first, start, id), `onDay` (a multi-day item is on each day of its range), `layoutColumns` (overlap lanes, same as Week's `layoutLanes`), `freeSlots` and `clashes` (timed class/eval items only; touching ends do not clash). `filter.dart`: `applyFilter`, `monthRows` (Month never lists classes), `showClassesFilter = false` (the Classes chip stays hidden). Nothing calls them yet (A2).
 - A module adds a source with `FeatureModule.calendarSources`; `calendarSourcesOf(mods)` (`module_registry.dart`) builds the registry. Nothing reads it yet (A1 of `spec_calendar_and_tiers`).
 
+## Code tiers
+
+- `node tools/tiers/gen.mjs` scans the modules and writes `lib/app/tier_map.g.dart` (`tierOf`: module id to taps from Home; `grantGated`: modules only grant holders load, now `admin`). A module is placed at the shortest path: a Home entry or a `Routes.x` in `home_page.dart` is 1; a More entry or `moreRoutes` is More plus 1; a Settings entry is Settings plus 1; a `Routes.x` in another module's files is that module plus 1.
+- `--check` fails when the file is stale or a module is unreached. `test/app/tier_map_test.dart` runs it; a CI step is a separate locked PR (not yet).
+- Nothing reads the map yet (the tiered loader is a later PR).
+
 ## ui_check
 
 - `python3 agent_toolchains/ui_check/ui_check.py run --card <screen>` renders screens in light and dark and reports UI problems against a baseline (`agent_toolchains/ui_check/baseline/`, 1510 files).
