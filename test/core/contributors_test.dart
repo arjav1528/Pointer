@@ -1,6 +1,6 @@
 import 'package:cgpa_calculator/core/cache/cache_first.dart';
 import 'package:cgpa_calculator/core/contrib/contributor_store.dart';
-import 'package:cgpa_calculator/admin/approvals.dart' show activityWho;
+import 'package:cgpa_calculator/admin/approvals.dart' show activityText, activityWho;
 import 'package:cgpa_calculator/core/contrib/leaderboard_store.dart';
 import 'package:cgpa_calculator/core/resources/resource.dart';
 import 'package:cgpa_calculator/core/resources/resource_store.dart';
@@ -427,6 +427,18 @@ void main() {
       expect((entry['actor'] as Map)['email'], _pres);
     });
 
+    test('an empty username is not cached, so a later claim shows up', () async {
+      Hive.init('.dart_tool/test_hive_contrib_uname');
+      await openSharedCache();
+      addTearDown(Hive.close);
+      await sharedCacheBox!.clear();
+      expect(await president.usernames([_stu]), {_stu: ''});
+      await db.doc('contributors/$_stu').set({'username': 'cee_9', 'campus': 'goa'});
+      expect(await president.usernames([_stu]), {_stu: 'cee_9'});
+      await db.doc('contributors/$_stu').set({'username': 'cee_9', 'campus': 'goa', 'x': 1});
+      expect(president.peekUsernames([_stu]), {_stu: 'cee_9'});
+    });
+
     test('activity: newest first, capped, saved until a marker moves', () async {
       Hive.init('.dart_tool/test_hive_contrib_log');
       await openSharedCache();
@@ -437,7 +449,17 @@ void main() {
       expect(got, hasLength(2));
       expect(got.first.at, greaterThanOrEqualTo(got.last.at));
       expect(got.every((e) => e.subject == _stu), isTrue);
-      expect(activityWho(got.first, ''), isNotEmpty);
+      expect(activityWho(got.first, ''), 'a contributor');
+      final e = ContribLogEntry(
+        subject: 'x@y.z',
+        subjectName: 'Real Name',
+        actorName: 'P',
+        summary: 'Approved Real Name as contributor',
+        at: 0,
+      );
+      expect(activityWho(e, ''), 'a contributor');
+      expect(activityText(e, ''), 'Approved a contributor as contributor');
+      expect(activityText(e, 'bitsbyte'), 'Approved bitsbyte as contributor');
       expect(president.peekActivity('goa', 'ELEC'), hasLength(2));
       expect(await president.activity('goa', 'CS'), isEmpty);
     });

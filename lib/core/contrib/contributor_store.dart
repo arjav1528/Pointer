@@ -240,24 +240,32 @@ class ContributorStore {
   }
 
   /// The username each of [emails] claimed (empty when none, or when it is
-  /// not readable): one read of `contributors/{email}` each, kept a day.
+  /// not readable): one read of `contributors/{email}` each; a name is kept a day.
   Future<Map<String, String>> usernames(Iterable<String> emails) async => {
     for (final e in emails.toSet())
-      e: await cacheFirst<String>(
+      e: await _username1(e),
+  };
+
+  /// One [usernames] entry. A refused read gives '' and is not cached.
+  Future<String> _username1(String e) async {
+    try {
+      final u = await cacheFirst<String>(
         key: 'uname|$e',
         maxAge: const Duration(hours: 24),
         fetch: () async {
-          try {
-            final d = await _db.collection('contributors').doc(e).get();
-            return d.data()?['username'] as String? ?? '';
-          } on FirebaseException {
-            return '';
-          }
+          final d = await _db.collection('contributors').doc(e).get();
+          return d.data()?['username'] as String? ?? '';
         },
         encode: (v) => v,
         decode: (o) => o as String? ?? '',
-      ),
-  };
+      );
+      // Only a claimed name is kept: an applicant may claim one a minute later.
+      if (u.isEmpty) await forget('uname|$e');
+      return u;
+    } on FirebaseException {
+      return '';
+    }
+  }
 
   /// The saved [usernames], read synchronously (empty where not saved).
   Map<String, String> peekUsernames(Iterable<String> emails) => {
