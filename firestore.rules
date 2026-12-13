@@ -707,6 +707,10 @@ service cloud.firestore {
                        'auditId', 'programme'])
         && grantOk(request.resource.data, true)
         && staffAgrees(id, request.resource.data)
+        // Re-activating a contributor needs a username and an approved request
+        // (as at create); a revoke or another role costs no lookup.
+        && (request.resource.data.role != 'contributor' || request.resource.data.active == false
+            || contributorApproved(request.resource.data))
         && audited('grants/' + id)
         && pathBumped(markerCampus(request.resource.data.campus), 'grants');
       // A president's own grant during succession: shortened to at most
@@ -1000,9 +1004,13 @@ service cloud.firestore {
 
     function contribDoc(p) { return afterPath(p); }
 
+    // A contributor grant needs an approved request and a claimed username
+    // (owner, 2026-12-13); other roles are not asked for one.
     function contributorApproved(d) {
       return getAfter(contribDoc('contributorRequests/' + d.campus + '|' + d.dept
-        + '|' + d.email)).data.status == 'approved';
+        + '|' + d.email)).data.status == 'approved'
+        && getAfter(contribDoc('contributors/' + d.email)).data.get('username', '') is string
+        && getAfter(contribDoc('contributors/' + d.email)).data.get('username', '').size() > 0;
     }
 
     // Owner, admin, or the dept's president or secretary (holds() covers both).
@@ -1071,13 +1079,17 @@ service cloud.firestore {
         && request.resource.data.keys().hasOnly(
              ['name', 'email', 'campus', 'dept', 'status', 'createdAt', 'username'])
         // QA-11: the request may carry the applicant's username, which must be
-        // the one on their contributors doc (claimed in this batch or before).
-        // Absent is still allowed so the stable app keeps working.
+        // the one on their contributors doc. Absent is allowed so the stable app
+        // keeps working.
         && (!('username' in request.resource.data)
             || (request.resource.data.username is string
                 && request.resource.data.username.size() >= 1
                 && request.resource.data.username
                      == getAfter(contribDoc('contributors/' + me())).data.get('username', null)))
+        // Owner, 2026-12-13: no applicant without a claimed username, on the
+        // contributors doc after this write (claimed in this batch or before).
+        && getAfter(contribDoc('contributors/' + me())).data.get('username', '') is string
+        && getAfter(contribDoc('contributors/' + me())).data.get('username', '').size() >= 1
         && request.resource.data.email == me()
         && request.resource.data.campus == campusOf(me())
         && request.resource.data.dept is string

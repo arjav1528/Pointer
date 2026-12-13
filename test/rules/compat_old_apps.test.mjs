@@ -268,10 +268,20 @@ describe('compat: student writes', () => {
     }));
   });
 
-  test('stable app and beta app: a student applies to contribute (apply)', async () => {
+  test('stable app and beta app: apply with no username field passes if the user holds a username, is refused if not', async () => {
+    const db = as(STUDENT);
+    const req = { name: name(STUDENT), email: STUDENT, campus: 'goa', dept: 'ELEC', status: 'pending', createdAt: serverTimestamp() };
+    const ref = doc(db, 'contributorRequests', `goa|ELEC|${STUDENT}`);
+    await assertFails(putBumped(db, 'goa', 'contributorRequests/ELEC', ref, req));
+    await seed((d) => setDoc(doc(d, 'contributors', STUDENT), { username: 'stud', campus: 'goa', points: 0 }));
+    await assertSucceeds(putBumped(db, 'goa', 'contributorRequests/ELEC', ref, req));
+  });
+
+  test('beta app: apply with the username field passes', async () => {
+    await seed((d) => setDoc(doc(d, 'contributors', STUDENT), { username: 'stud', campus: 'goa', points: 0 }));
     const db = as(STUDENT);
     await assertSucceeds(putBumped(db, 'goa', 'contributorRequests/ELEC', doc(db, 'contributorRequests', `goa|ELEC|${STUDENT}`), {
-      name: name(STUDENT), email: STUDENT, campus: 'goa', dept: 'ELEC', status: 'pending', createdAt: serverTimestamp(),
+      name: name(STUDENT), email: STUDENT, campus: 'goa', dept: 'ELEC', status: 'pending', createdAt: serverTimestamp(), username: 'stud',
     }));
   });
 });

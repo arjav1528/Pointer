@@ -5,7 +5,7 @@ import { assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import {
   Timestamp, collection, deleteField, doc, getDoc, increment, serverTimestamp, setDoc, writeBatch,
 } from 'firebase/firestore';
-import { ADMIN, ADMIN_GOA, adminGoa, OTHER, OWNER, PRES, STUDENT, as, days, name, seed, seedBuiltin, useEmulator } from './helpers.mjs';
+import { ADMIN, ADMIN_GOA, adminGoa, OTHER, OWNER, PRES, STUDENT, as, days, name, nameFor, seed, seedBuiltin, seedName, useEmulator } from './helpers.mjs';
 
 useEmulator();
 // Admins act on their own campus only (Decision 11): the contributors here are on Goa.
@@ -31,11 +31,17 @@ function audit(b, db, actor, path) {
   return a.id;
 }
 
-const apply = (db, e, extra = {}, dept = 'ELEC') => {
+// Applies with the username seeded on the applicant's contributors doc (required
+// since 2026-12-13); extra {username: undefined} sends no field.
+const apply = async (db, e, extra = {}, dept = 'ELEC') => {
+  await seedName(e);
   const b = writeBatch(db);
-  b.set(doc(db, 'contributorRequests', reqId(e, dept)), {
-    name: name(e), email: e, campus: 'goa', dept, status: 'pending', createdAt: serverTimestamp(), ...extra,
-  });
+  const d = {
+    name: name(e), email: e, campus: 'goa', dept, status: 'pending', createdAt: serverTimestamp(),
+    username: nameFor(e), ...extra,
+  };
+  if (d.username === undefined) delete d.username;
+  b.set(doc(db, 'contributorRequests', reqId(e, dept)), d);
   bumps(b, db, [`contributorRequests/${dept}`]);
   return b.commit();
 };
@@ -143,7 +149,7 @@ function claim(db, e, u, { campus = 'goa', apply = true, dept = 'ELEC', d = dept
   const b = writeBatch(db);
   if (apply) {
     b.set(doc(db, 'contributorRequests', reqId(e, dept)), {
-      name: name(e), email: e, campus: 'goa', dept, status: 'pending', createdAt: serverTimestamp(),
+      name: name(e), email: e, campus: 'goa', dept, status: 'pending', createdAt: serverTimestamp(), username: u,
     });
     bumps(b, db, [`contributorRequests/${dept}`]);
   }
@@ -217,6 +223,46 @@ describe('requests', () => {
       await assertSucceeds(decide(as(actor), actor, STUDENT, 'approved'));
     });
   }
+
+  test('a request needs the applicant to hold a username (since 2026-12-13); the field is optional', async () => {
+    await assertFails(apply(as(STUDENT), STUDENT, { username: 'someoneelse' }));
+    await assertSucceeds(apply(as(STUDENT), STUDENT, { username: undefined }));
+  });
+
+  test('a contributor grant needs the applicant to hold a username; other roles do not', async () => {
+    await apply(as(STUDENT), STUDENT);
+    await seed((db) => setDoc(doc(db, 'contributors', STUDENT), { campus: 'goa', points: 0 }));
+    await assertFails(decide(as(PRES), PRES, STUDENT, 'approved'));
+    await seed((db) => setDoc(doc(db, 'contributors', STUDENT), { username: nameFor(STUDENT), campus: 'goa', points: 0 }));
+    await assertSucceeds(decide(as(PRES), PRES, STUDENT, 'approved'));
+  });
+
+  test('re-activating a revoked contributor grant needs a username and an approved request', async () => {
+    const revoked = (e) => seed(async (db) => {
+      await setDoc(doc(db, 'grants', gid(e)), {
+        role: 'contributor', campus: 'goa', scope: 'goa', email: e, name: name(e), dept: 'ELEC',
+        active: false, expiresAt: SENTINEL,
+      });
+    });
+    await revoked(STUDENT);
+    await apply(as(STUDENT), STUDENT);
+    await seed((db) => setDoc(doc(db, 'contributors', STUDENT), { campus: 'goa', points: 0 }));
+    await assertFails(decide(as(PRES), PRES, STUDENT, 'approved'));
+    await seed((db) => setDoc(doc(db, 'contributors', STUDENT), { username: nameFor(STUDENT), campus: 'goa', points: 0 }));
+    await assertSucceeds(decide(as(PRES), PRES, STUDENT, 'approved'));
+  });
+
+  test('a revoke needs no username (renews of CR and president grants: roles, compat_old_apps)', async () => {
+    await seedContributor(STUDENT);
+    const db = as(PRES);
+    const b = writeBatch(db);
+    const auditId = audit(b, db, PRES, `grants/${gid(STUDENT)}`);
+    b.update(doc(db, 'grants', gid(STUDENT)), {
+      active: false, auditId, grantedBy: { email: PRES, name: name(PRES) }, grantedAt: serverTimestamp(), name: name(STUDENT),
+    });
+    bumps(b, db, ['grants']);
+    await assertSucceeds(b.commit());
+  });
 
   test('approve without the grant, or by a student, is denied', async () => {
     await apply(as(STUDENT), STUDENT);
