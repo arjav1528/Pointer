@@ -4,7 +4,6 @@ import 'package:cgpa_calculator/shared/widgets/note.dart';
 import 'package:cgpa_calculator/shared/theme/palette.dart';
 import 'package:cgpa_calculator/shared/theme/tokens.dart';
 import 'package:cgpa_calculator/app/routes.dart' show Routes, openRoute;
-import 'package:cgpa_calculator/shared/widgets/timetable_view.dart';
 import 'package:cgpa_calculator/core/catalog/catalog.dart';
 import 'package:cgpa_calculator/core/models/course_names.dart';
 import 'package:cgpa_calculator/core/storage/courses.dart';
@@ -216,7 +215,6 @@ class _CalendarPageState extends State<CalendarPage> {
         ),
       ),
       if (_view != _View.month) _navRow(p),
-      _actions(p),
       ..._notices(p),
     ];
 
@@ -268,7 +266,7 @@ class _CalendarPageState extends State<CalendarPage> {
                                       _c.selected == null
                                           ? 'Next up'
                                           : 'On ${_c.selected!.day} '
-                                              '${monthNames[_c.selected!.month - 1]}',
+                                              '${monthNames[_c.selected!.month - 1].substring(0, 3)}',
                                       style: TypeScale.section.copyWith(
                                         color: p.text,
                                       ),
@@ -353,32 +351,6 @@ class _CalendarPageState extends State<CalendarPage> {
       ),
     );
   }
-
-  /// Add (the boards leave it out; it keeps its place under the tabs).
-  Widget _actions(AppPalette p) => _c.tt != null && _c.cal != null
-      ? Padding(
-          padding: const EdgeInsets.only(top: Space.sm),
-          child: Wrap(
-            spacing: Space.sm,
-            runSpacing: Space.sm,
-            children: [
-              IntrinsicWidth(child: OutlinedPill(label: 'Add', onPressed: _add)),
-              // Month only: Week and Day have no room above their grid at large text.
-              if (_view == _View.month)
-              IntrinsicWidth(
-                child: OutlinedPill(
-                  label: 'Past semesters',
-                  onPressed: () => openRoute(
-                    context,
-                    '${Routes.pastSemesters}?live=${_c.tt!.sem}&campus=${_c.tt!.campus}',
-                    () => PastSemestersPage(campus: _c.tt!.campus, liveSem: _c.tt!.sem),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        )
-      : const SizedBox.shrink();
 
   /// Week / Day: what is in view, a Today pill and the two chevrons.
   Widget _navRow(AppPalette p) {
@@ -727,8 +699,8 @@ class _CalendarPageState extends State<CalendarPage> {
   Widget _header(AppPalette p) {
     final f = parseDay(_c.focus);
     final title = _view == _View.month
-        ? '${monthNames[_c.month.month - 1]} ${_c.month.year}'
-        : '${monthNames[f.month - 1]} ${f.year}';
+        ? '${monthNames[_c.month.month - 1].substring(0, 3)} ${_c.month.year}'
+        : '${monthNames[f.month - 1].substring(0, 3)} ${f.year}';
     return Row(
       children: [
         Expanded(
@@ -736,7 +708,9 @@ class _CalendarPageState extends State<CalendarPage> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'What is coming',
+                'Coming up',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
                 style: TypeScale.caption.copyWith(fontSize: 12, color: p.textMuted),
               ),
               // Scales down rather than cutting "September 2026" at 320
@@ -753,6 +727,17 @@ class _CalendarPageState extends State<CalendarPage> {
             ],
           ),
         ),
+        const SizedBox(width: Space.sm),
+        if (_c.tt != null && _c.cal != null) ...[
+          CircleIconButton(
+            icon: Icons.add_rounded,
+            tooltip: 'Add',
+            onPressed: _add,
+            size: 40,
+            filled: true,
+          ),
+          const SizedBox(width: 7),
+        ],
         if (_view == _View.month) ...[
           CircleIconButton(
             icon: Icons.chevron_left_rounded,
