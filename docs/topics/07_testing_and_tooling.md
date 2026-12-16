@@ -70,7 +70,15 @@ Tests that try to break Pointer for every kind of user: a persona matrix (`test/
 - e2e workers: `E2E_WORKERS` (default 2). With more than one, each worker uses emulator project `demo-e2e-<n>`, read by the app from `window.pointerEmulatorProject`.
 - Dart test conventions: widget tests get in-memory data; storage is unit-tested (`docs/topics/02_data_sync_and_hive.md`). `test/flutter_test_config.dart` configures all tests.
 - `visitAndCheck` in `tools/e2e/specs/helpers.mjs` proves a route renders non-empty text, not that it landed on the right URL, so a redirect passes (debt: TOOL-16).
-- Env vars read by tests and tools: `POINTER_SEED`, `SHOTS_DIR`, `BACKTEST_RUN`, `RULES_JOBS`, `E2E_WORKERS`, `E2E_DATA`, `LIVE_FIXTURES`, `STAGING_PASSWORD`, `POINTER_LANE`, `HEAVY_MIN_GB`, `HEAVY_SETTLE`, `T4_USERS`, `BASE`, `UI_CHECK_DIR`, `UI_CHECK_BASE`.
+- Env vars read by tests and tools: `POINTER_SEED`, `SHOTS_DIR`, `FIGMA_OUT`, `BACKTEST_RUN`, `RULES_JOBS`, `E2E_WORKERS`, `E2E_DATA`, `LIVE_FIXTURES`, `STAGING_PASSWORD`, `POINTER_LANE`, `HEAVY_MIN_GB`, `HEAVY_SETTLE`, `T4_USERS`, `BASE`, `UI_CHECK_DIR`, `UI_CHECK_BASE`.
+
+## Figma export
+- `FIGMA_OUT=<dir>` makes the screen tests also write one JSON tree per render to `<dir>/trees/<stem>.json` (CustomPaint crops in `<dir>/assets/`), through `tools/figma/tree_emitter.dart` called from `recordRender`. Unset, nothing is written and nothing else changes.
+- With it set, `framesFor` and `shoot` draw 390, 768 and 1440 wide (`test/helpers/figma_frames.dart`) and the semester screenshots skip 320.
+- Run: `FIGMA_OUT=build/figma_out tools/qa/heavy.sh flutter test test/ui/student_screens_test.dart test/semester/semester_screenshots_test.dart test/ui/calendar_screens_test.dart test/ui/manager_screens_test.dart test/figma/export_kit_test.dart`. The kit trees (`kit_*`) and the app shell (`tpl_shell_*`) come from `test/figma/export_kit_test.dart`.
+- The state tests (`test/figma/states/`) and `test/figma/export_kit_test.dart` always run: without `FIGMA_OUT` they draw each state at 390 (`stateFrames`; the kit tests pump one light frame) and check for errors and the text they look for, writing nothing. `states_rendered_test.dart` then checks that every `rendered = true` stem in `tools/figma/design/states.toml` is named in a test under `test/`.
+- `node tools/figma/build/check_real.mjs <trees/ or resolved/ folder>` runs by hand the checks on the real trees (84 frames, section titles, no missing slot); they need files that are not in the repo, so they are not tests.
+- `tools/figma/export_components.mjs` writes `tools/figma/design/components.json` and `component_fields.g.dart` (the emitter reads slot, option and text fields through the latter); `test/figma/tree_emitter_test.dart` fails when they are stale.
 
 ## Emulators and the test environment
 
