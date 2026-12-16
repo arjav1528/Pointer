@@ -23,6 +23,7 @@ One entry point: `tools/qa/run.sh --tier 0|1|2|3|4[,..]|all [--base <ref>]`. Def
 - The analyzer gate (`tools/check_analyze_baseline.mjs`) fails a log that has no "issues found" line, and any issue count above the baseline in `ratchet.toml` `[analyzer].baseline` (per file and rule, not per line).
 - T4 builds with `--profile`. `deploy-staging-profile.yml` says a `--profile` build hangs in `firebase_auth_web`; whether the emulator build is exempt is not determined (debt: TOOL-21).
 - T4 excludes the perf and quota specs (`--grep-invert "perf|quota"`). They run only through `e2e.yml` or by hand. The quota journeys (per-journey reads and writes, two accounts) need the seeded emulator (any worker count; each uses its own project): `firebase emulators:exec --only auth,firestore --project demo-pointer "node tools/test_env/seed.mjs && npm --prefix tools/e2e test -- quota -g journeys"` after `flutter build web --profile` with the emulator defines (CI step in `e2e.yml`); results land in `tools/e2e/out/quota_journeys_<account>.json`.
+- `student_full` has 3 electives and 1 review, so the seeded Goa review gate locks its review pages (the quota journeys rely on it). Review pages load the gate when opened (#154), so the two review specs in `student_full.spec.mjs` switch `reviewGate/goa` off through the Firestore emulator REST API in `beforeEach` and back on in `afterEach`.
 
 ### In CI
 
