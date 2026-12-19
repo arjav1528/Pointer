@@ -239,7 +239,7 @@ test('a kit component and a screen carry src, id and at as hidden plugin data, n
 
 // page 03 as the draw scripts leave it: every state at every width, on the plain grid, tagged
 function drawn() {
-  const f = makeFigma({ variables: ['Colour/text', 'Colour/textMuted'] });
+  const f = makeFigma({ variables: ['Colour/text', 'Colour/textMuted', 'Colour/surface'] });
   const page = f.page('03'); f.loaded.add(page);
   const states = readStates(), W = { Phone: 390, Tablet: 768, Desktop: 1440 }, H = { Phone: 800, Tablet: 1000, Desktop: 900 };
   for (const a of AREAS) {
@@ -251,37 +251,91 @@ function drawn() {
   }
   return { f, page, run: () => new AsyncFunction('figma', layoutScreens())(f) };
 }
-const frameBoxes = (sec) => sec.children.filter((c) => c.type === 'FRAME').map((c) => [c.name, c.x, c.y, c.width, c.height]);
 const apart = (boxes) => { for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) { const [, ax, ay, aw, ah] = boxes[i], [, bx, by, bw, bh] = boxes[j]; assert.ok(ax + aw <= bx || bx + bw <= ax || ay + ah <= by || by + bh <= ay, `${boxes[i][0]} overlaps ${boxes[j][0]}`); } };
 
-test('layout_screens: five sections, phone, tablet and desktop in their own rows, nothing overlaps, a second run changes nothing', async () => {
+test('layout_screens: 03b canonical Screen/* component sets (84 variants) and five 1600x1360 switcher sections on 03, idempotent on second run', async () => {
   const { f, page, run } = drawn();
   const r = await run();
   assert.deepEqual([r.missing, r.extra], [[], []]);
+  assert.equal(r.variantCount, 84);
+  const srcPage = f.root.children.find((p) => p.name.startsWith('03b'));
+  assert.ok(srcPage);
+  assert.equal(srcPage.name, '03b - Screen Sources (Generated)');
+  assert.ok(srcPage.backgrounds.length === 1);
+  assert.ok(f.page('03').backgrounds.length === 1);
+
+  const srcSecs = srcPage.children.filter((n) => n.type === 'SECTION');
+  assert.deepEqual(srcSecs.map((s) => s.name).sort(), AREAS.map((a) => a.title).sort());
+  apart(srcSecs.map((s) => [s.name, s.x, s.y, s.width, s.height]));
+  const expectedCounts = { Semester: 12, Stats: 21, Calendar: 18, More: 15, Controls: 18 };
+  for (const s of srcSecs) {
+    const sets = s.children.filter((c) => c.type === 'COMPONENT_SET');
+    assert.equal(sets.length, 1, s.name);
+    const set = sets[0];
+    assert.equal(set.name, `Screen / ${s.name}`);
+    assert.ok(set.description && set.description.length > 0, `${set.name} missing description`);
+    assert.equal(set.children.length, expectedCounts[s.name], set.name);
+    for (const v of set.children) {
+      assert.equal(v.type, 'COMPONENT');
+      assert.match(v.name, /^Device=(Phone|Tablet|Desktop), State=.+$/);
+    }
+    apart(set.children.map((v) => [v.name, v.x, v.y, v.width, v.height]));
+    assert.ok(set.x + set.width <= s.width && set.y + set.height <= s.height, `${s.name} clips set`);
+  }
+
   const secs = page.children.filter((n) => n.type === 'SECTION');
   assert.deepEqual(secs.map((s) => s.name).sort(), AREAS.map((a) => a.title).sort());
-  for (const s of secs) {
-    const fr = s.children.filter((c) => c.type === 'FRAME'), row = (d) => fr.filter((c) => c.name.endsWith('/ ' + d));
-    const top = (l) => Math.min(...l.map((c) => c.y)), low = (l) => Math.max(...l.map((c) => c.y + c.height));
-    assert.ok(low(row('Phone')) <= top(row('Tablet')) && low(row('Tablet')) <= top(row('Desktop')), s.name);
-    apart([...frameBoxes(s), ...s.children.filter((c) => c.type === 'TEXT').map((t) => [t.name, t.x, t.y, t.width, t.height])]);
-    assert.ok(fr.every((c) => c.x + c.width <= s.width && c.y + c.height <= s.height));
-  }
   apart(secs.map((s) => [s.name, s.x, s.y, s.width, s.height]));
-  const snap = () => JSON.stringify([secs.map((s) => [s.name, s.x, s.y, s.width, s.height, s.children.length, frameBoxes(s)])]);
-  const before = snap(); await run(); assert.equal(snap(), before);
-  assert.ok(f.page('03').backgrounds.length === 1);
+  for (const s of secs) {
+    assert.equal(s.width, 1600, `${s.name} width`);
+    assert.equal(s.height, 1360, `${s.name} height`);
+    const insts = s.children.filter((c) => c.type === 'INSTANCE' && c.getSharedPluginData('pointer', 'stage') === s.name);
+    assert.equal(insts.length, 1, `${s.name} stage instance`);
+    assert.ok(insts[0].x + insts[0].width <= s.width && insts[0].y + insts[0].height <= s.height, `${s.name} clips stage`);
+  }
+
+  const snap = () => JSON.stringify([
+    secs.map((s) => [s.name, s.x, s.y, s.width, s.height, s.children.length, s.children.filter((c) => c.type === 'INSTANCE').map((i) => [i.id, i.name, i.x, i.y])]),
+    srcSecs.map((s) => [s.name, s.x, s.y, s.width, s.height, s.children.filter((c) => c.type === 'COMPONENT_SET').map((cs) => [cs.id, cs.name, cs.children.map((v) => [v.id, v.name, v.x, v.y])])]),
+  ]);
+  const before = snap();
+  const r2 = await run();
+  assert.deepEqual(r2.sourceSetIds, r.sourceSetIds);
+  assert.deepEqual(r2.stageIds, r.stageIds);
+  assert.equal(r2.variantCount, 84);
+  assert.equal(snap(), before);
 });
 
-test('layout_screens: a frame the owner copied or moved inside the section stays where it is', async () => {
-  const { page, run } = drawn(); await run();
-  const sec = page.children.find((n) => n.name === 'Semester'), [orig, other] = sec.children.filter((c) => c.type === 'FRAME');
-  const dup = Object.assign(Object.create(Object.getPrototypeOf(orig)), orig); // a copy carries the hidden data along
-  dup._pd = { ...orig._pd }; dup.id = 'copy'; dup.parent = null; dup._c = []; sec.appendChild(dup); dup.x = orig.x + 7; dup.y = orig.y;
-  other.x += 9; const [ox, oy, mx, my] = [orig.x, orig.y, other.x, other.y];
+test('layout_screens: a manual or copied frame inside a Page 03 section stays untouched in extra while the stage instance remains', async () => {
+  const { f, page, run } = drawn();
+  await run();
+  const sec = page.children.find((n) => n.name === 'Semester');
+  const stageBefore = sec.children.find((c) => c.type === 'INSTANCE' && c.getSharedPluginData('pointer', 'stage') === 'Semester');
+  assert.ok(stageBefore);
+
+  const copied = f.createFrame();
+  sec.appendChild(copied);
+  copied.name = 'Semester / copy';
+  copied.resize(390, 800);
+  copied.x = 600;
+  copied.y = 240;
+  copied.setSharedPluginData('pointer', 'id', 'id: sem_actual · state: default · device: Phone · src: lib/features/semester/semester_page.dart');
+  copied.setSharedPluginData('pointer', 'at', '48,300'); // moved off its original position
+
+  const manual = f.createFrame();
+  sec.appendChild(manual);
+  manual.name = 'Owner note box';
+  manual.resize(240, 120);
+  manual.x = 1100;
+  manual.y = 260;
+
   const r = await run();
-  assert.deepEqual([dup.x, dup.y, other.x, other.y, orig.x, orig.y], [orig.x + 7, oy, mx, my, ox, oy]);
-  assert.deepEqual(r.extra.length, 2); assert.equal(r.missing.length, 1); // the moved one is the owner's, so its slot is missing
+  assert.deepEqual(r.missing, []);
+  assert.deepEqual(r.extra.sort(), ['Owner note box', 'Semester / copy']);
+  assert.deepEqual([copied.x, copied.y, manual.x, manual.y], [600, 240, 1100, 260]);
+  const stagesAfter = sec.children.filter((c) => c.type === 'INSTANCE' && c.getSharedPluginData('pointer', 'stage') === 'Semester');
+  assert.equal(stagesAfter.length, 1);
+  assert.equal(stagesAfter[0].id, stageBefore.id);
 });
 
 test('layout_screens and layout_kit refuse a state or widget without its sentence', async () => {

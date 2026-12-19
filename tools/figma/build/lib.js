@@ -886,6 +886,7 @@ async function upsertComponent(def) {
   else if (owner.type === 'COMPONENT_SET') fresh.forEach((c) => owner.appendChild(c));
   else if (!single) owner = figma.combineAsVariants(comps, page);
   owner.name = name;
+  if (owner.type === 'COMPONENT_SET') owner.description = [def.doc, slotsLine(def.slots || [])].filter(Boolean).join('\n');
   // the layer list shows the label ("Admin: roster"), never the file name; the section is found by either, so its id stays
   let sec = secBy(page, def.section, def.label);
   if (!sec) sec = figma.createSection();
@@ -926,11 +927,26 @@ async function placeScreen(a, sectionName, pagePrefix = '03') {
   await figma.setCurrentPageAsync(page);
   await sigIndex(ctx);
   await figma.setCurrentPageAsync(page);
+  a = { ...a, id: a.id || `id: ${a.screen} · state: ${a.state} · device: ${a.device}`, x: a.x || 0, y: a.y || 0 };
+  const set = page.findOne((n) => n.type === 'COMPONENT_SET' && n.name === 'Screen / ' + sectionName);
+  const variant = set ? set.children.find((n) => n.type === 'COMPONENT' && n.getSharedPluginData('pointer', 'id') === a.id) : null;
+  if (variant) {
+    const st = newStats();
+    clear(variant);
+    applyStyle(variant, a.tree, ctx, st); size(variant, a.tree);
+    prep(a.tree, null); st.root = variant; reg(st, variant, a.tree);
+    ctx.inScreen = true;
+    try { for (const c of a.tree.c || []) await build(c, variant, ctx, st, null, a.tree); } finally { ctx.inScreen = false; }
+    if (variant.layoutMode && variant.layoutMode !== 'NONE') { variant.primaryAxisSizingMode = 'FIXED'; variant.counterAxisSizingMode = 'FIXED'; }
+    variant.resize(a.tree.w_, a.tree.h); variant.clipsContent = true;
+    st.frameId = variant.id;
+    st.measure = measure(st);
+    return st;
+  }
   let sec = page.children.find((n) => n.type === 'SECTION' && n.name === sectionName);
   if (!sec) { sec = figma.createSection(); sec.name = sectionName; page.appendChild(sec); }
   sec.fills = [paintFor({ v: 'Colour/surface' }, ctx).paint]; // light, so the texts and the frames read
   const cands = sec.children;
-  a = { ...a, id: a.id || `id: ${a.screen} · state: ${a.state} · device: ${a.device}`, x: a.x || 0, y: a.y || 0 };
   let fr = pickFrame(cands, a, sec);
   const st = newStats();
   if (fr) clear(fr); // only our own frame that stands where we put it is redrawn; the plan may move it
@@ -958,10 +974,20 @@ async function arrange(a) {
   await figma.setCurrentPageAsync(page);
   const sec = secBy(page, a.section, a.label), st = newStats(), missing = [];
   if (!sec) throw new Error('no section ' + a.section);
-  for (const c of [...sec.children]) if (c.name.startsWith('· ') || c.name.startsWith('Example: ')) c.remove();
+  const removeExamples = (node) => {
+    for (const c of [...node.children]) {
+      if (c.name.startsWith('Example: ')) { c.remove(); continue; }
+      if (c.type === 'COMPONENT' || c.type === 'COMPONENT_SET' || c.type === 'INSTANCE') continue;
+      if (c.children && c.children.length) removeExamples(c);
+    }
+  };
+  for (const c of [...sec.children]) {
+    if (c.name.startsWith('· ') || c.name.startsWith('Example: ')) c.remove();
+    else if (c.type === 'FRAME' && c.name.startsWith('Card · ')) removeExamples(c);
+  }
   const placed = [];
   for (const it of a.items) {
-    const owner = sec.children.find((n) => (n.type === 'COMPONENT' || n.type === 'COMPONENT_SET') && n.name === a.section + '/' + it.cls);
+    const owner = sec.findOne((n) => (n.type === 'COMPONENT' || n.type === 'COMPONENT_SET') && n.name === a.section + '/' + it.cls);
     if (!owner) { missing.push(it.cls); continue; }
     if (it.example) { prep(it.example, null); const ex = await build(it.example, sec, ctx, st, null, null); ex.name = 'Example: ' + it.cls; }
     placed.push(owner.id);

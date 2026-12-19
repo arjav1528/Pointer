@@ -15,16 +15,30 @@ export function makeFigma({ variables = [], styles = [] } = {}) {
     get layoutSizingHorizontal() { return this._lsh; }
     set layoutSizingVertical(v) { if (v === 'HUG' && this.type === 'FRAME' && this.layoutMode === 'NONE') throw new Error('HUG needs auto layout'); this._lsv = v; }
     get layoutSizingVertical() { return this._lsv; }
+    get cornerRadius() { return this.topLeftRadius; }
+    set cornerRadius(v) { this.topLeftRadius = this.topRightRadius = this.bottomRightRadius = this.bottomLeftRadius = v; }
     // Figma: switching truncation on resets maxLines to 1 (set it first, then maxLines)
     set textTruncation(v) { this._tt = v; if (v === 'ENDING') this._ml = 1; }
     get textTruncation() { return this._tt; }
     set maxLines(v) { this._ml = v; }
     get maxLines() { return this._ml; }
     get children() { if (this.type === 'PAGE' && !loaded.has(this)) throw new Error('page not loaded: ' + this.name); return this._c; }
+    async loadAsync() { loaded.add(this); }
+    setExplicitVariableModeForCollection() {}
     appendChild(c) {
       // Figma refuses to move a slot out of an instance
       if (c.type === 'SLOT') for (let p = c.parent; p; p = p.parent) if (p.type === 'INSTANCE') throw new Error('cannot move a slot that lives inside an instance');
       c.parent?.children.splice(c.parent.children.indexOf(c), 1); this.children.push(c); c.parent = this; }
+    insertChild(index, child) {
+      if (child.type === 'SLOT') for (let p = child.parent; p; p = p.parent) if (p.type === 'INSTANCE') throw new Error('cannot move a slot that lives inside an instance');
+      if (child.parent) {
+        const old = child.parent.children.indexOf(child);
+        if (old >= 0) child.parent.children.splice(old, 1);
+      }
+      const idx = Math.max(0, Math.min(index, this.children.length));
+      this.children.splice(idx, 0, child);
+      child.parent = this;
+    }
     // hidden plugin data, as in Figma: an unset key reads ''
     setSharedPluginData(ns, k, v) { this._pd[ns + '/' + k] = v; }
     getSharedPluginData(ns, k) { return this._pd[ns + '/' + k] ?? ''; }
@@ -67,22 +81,45 @@ export function makeFigma({ variables = [], styles = [] } = {}) {
     }
   }
   const pages = ['00 Guide', '01 Foundations', '02 Components', '03 Screens', '05 Design', '06 Notes'].map((n) => { const p = new N('PAGE'); p.name = n; return p; });
-  const root = { children: pages };
+  const root = {
+    children: pages,
+    insertChild: (index, page) => { const old = pages.indexOf(page); if (old >= 0) pages.splice(old, 1); const idx = Math.max(0, Math.min(index, pages.length)); pages.splice(idx, 0, page); },
+  };
   const vars = variables.map((n) => ({ id: `V:${n}`, name: n, variableCollectionId: 'c1', valuesByMode: { m: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }, resolveForConsumer: () => ({ value: { r: 0.5, g: 0.5, b: 0.5, a: 1 } }) }));
   loaded.add(pages[0]);
   const figma = {
     root, currentPage: pages[0], loaded, images: new Set(),
     getImageByHash(h) { return figma.images.has(h) ? { hash: h } : null; }, instances, loadedFonts: [],
     async setCurrentPageAsync(p) { loaded.add(p); figma.currentPage = p; },
-    createFrame: () => mk('FRAME'), createText: () => mk('TEXT'), createRectangle: () => mk('RECTANGLE'),
+    createPage: () => { const p = new N('PAGE'); pages.push(p); loaded.add(p); return p; },
+    createFrame: () => mk('FRAME'),
+    createAutoLayout: (dir = 'VERTICAL') => { const f = mk('FRAME'); f.layoutMode = dir; return f; },
+    createText: () => mk('TEXT'), createRectangle: () => mk('RECTANGLE'),
+    createLine: () => mk('LINE'), createPolygon: () => mk('POLYGON'),
     createComponent: () => mk('COMPONENT'), createSection: () => mk('SECTION'),
+    createComponentFromNode(node) {
+      const comp = new N('COMPONENT');
+      Object.assign(comp, {
+        name: node.name, width: node.width, height: node.height, x: node.x, y: node.y,
+        _pd: { ...node._pd }, fills: structuredClone(node.fills), strokes: structuredClone(node.strokes),
+        layoutMode: node.layoutMode, clipsContent: node.clipsContent,
+      });
+      [...node.children].forEach((c) => comp.appendChild(c));
+      const parent = node.parent;
+      const idx = parent ? parent.children.indexOf(node) : -1;
+      if (parent && idx >= 0) parent.insertChild(idx, comp);
+      else if (parent) parent.appendChild(comp);
+      else figma.currentPage.appendChild(comp);
+      node.remove();
+      return comp;
+    },
     combineAsVariants(comps, parent) { if (new Set(comps).size !== comps.length) throw new Error('duplicate component in combineAsVariants'); const s = new N('COMPONENT_SET'); parent.appendChild(s); comps.forEach((c) => s.appendChild(c)); return s; },
     async loadFontAsync(f) { if (!['Montserrat', 'Inter'].includes(f.family) || f.style === 'SemiBold' && f.family === 'Inter') throw new Error('no font ' + f.family); figma.loadedFonts.push(f); },
     async getLocalTextStylesAsync() { return styles; },
     async getNodeByIdAsync(id) { return pages.filter((p) => loaded.has(p)).flatMap((p) => p.findAll((n) => n.id === id))[0] || null; },
     variables: {
       async getLocalVariablesAsync() { return vars; },
-      async getLocalVariableCollectionsAsync() { return [{ id: 'c1', defaultModeId: 'm' }]; },
+      async getLocalVariableCollectionsAsync() { return [{ id: 'c1', defaultModeId: 'm', name: 'Colour', modes: [{ modeId: 'm', name: 'Light' }] }]; },
       setBoundVariableForPaint: (p, f, v) => ({ ...p, boundVariables: { [f]: { id: v.id } } }),
     },
   };
