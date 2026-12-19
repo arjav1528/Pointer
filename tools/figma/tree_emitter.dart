@@ -20,10 +20,180 @@ Future<void> emitFigmaTree(
   WidgetTester t, {
   required String outDir,
   required String stem,
+  bool? fullScroll,
 }) async {
-  final tree = await figmaTree(t, outDir: outDir, stem: stem);
+  final full =
+      fullScroll ?? (Platform.environment['FIGMA_FULL_SCROLL'] != '0');
+  final tree = await figmaTree(t, outDir: outDir, stem: stem, fullScroll: full);
   Directory('$outDir/trees').createSync(recursive: true);
   File('$outDir/trees/$stem.json').writeAsStringSync(jsonEncode(tree));
+}
+
+bool _isVerticalViewport(RenderObject o) {
+  if (o is RenderViewportBase) return o.axis == Axis.vertical;
+  if (o is RenderAbstractViewport &&
+      o.runtimeType.toString().contains('SingleChildViewport')) {
+    try {
+      final ad = (o as dynamic).axisDirection as AxisDirection;
+      return axisDirectionToAxis(ad) == Axis.vertical;
+    } catch (_) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void _collectBottomPinned(RenderObject o, Set<RenderObject> out) {
+  final pd = o.parentData;
+  if (pd is MultiChildLayoutParentData) {
+    final id = pd.id?.toString() ?? '';
+    if (id.endsWith('.bottomNavigationBar') ||
+        id.endsWith('.floatingActionButton') ||
+        id.endsWith('.persistentFooter') ||
+        id.endsWith('.bottomSheet')) {
+      out.add(o);
+      return;
+    }
+  }
+  o.visitChildren((c) => _collectBottomPinned(c, out));
+}
+
+void _stripInternal(List<Node> nodes) {
+  for (final n in nodes) {
+    n.remove('__sv');
+    n.remove('__bp');
+    n.remove('__origH');
+    final rawKids = n['c'] as List?;
+    if (rawKids != null) _stripInternal(rawKids.cast<Node>());
+  }
+}
+
+void _wrapScrollViews(List<Node> nodes) {
+  for (final n in nodes) {
+    final isSv = n.remove('__sv') == true;
+    n.remove('__bp');
+    n.remove('__origH');
+    if (n['w'] == 'ScrollContent') {
+      final rawKids = n['c'] as List?;
+      if (rawKids != null) _stripInternal(rawKids.cast<Node>());
+      continue;
+    }
+    final rawKids = n['c'] as List?;
+    if (isSv && rawKids != null && rawKids.isNotEmpty) {
+      final scKids = rawKids.cast<Node>();
+      _stripInternal(scKids);
+      var contentBottom = 0.0;
+      for (final ch in scKids) {
+        final cb = ((ch['y'] as num? ?? 0) + (ch['h'] as num? ?? 0)).toDouble();
+        if (cb > contentBottom) contentBottom = cb;
+      }
+      final vpNodeH = (n['h'] as num? ?? 0).toDouble();
+      if (contentBottom > vpNodeH + 1) {
+        final layout = n.remove('layout');
+        n['c'] = <Node>[
+          {
+            't': 'frame',
+            'w': 'ScrollContent',
+            'x': 0,
+            'y': 0,
+            'w_': n['w_'],
+            'h': _n(contentBottom),
+            if (layout != null) 'layout': layout,
+            'c': scKids,
+          },
+        ];
+        n['clip'] = true;
+        n['overflow'] = 'vertical';
+        n['scroll'] = [0, 0];
+      }
+      continue;
+    }
+    if (rawKids != null) _wrapScrollViews(rawKids.cast<Node>());
+  }
+}
+
+void _fixViewport(
+  List<Node> nodes,
+  double parentAbsY,
+  double vpH,
+  double delta,
+) {
+  for (final n in nodes) {
+    final isBp = n.remove('__bp') == true;
+    final isSv = n.remove('__sv') == true;
+    final origH = n.remove('__origH') as num?;
+    final w = n['w'] as String? ?? '';
+    if (w == 'ScrollContent') {
+      final rawKids = n['c'] as List?;
+      if (rawKids != null) _stripInternal(rawKids.cast<Node>());
+      continue;
+    }
+    final absY = parentAbsY + (n['y'] as num? ?? 0).toDouble();
+    final h = (n['h'] as num? ?? 0).toDouble();
+    final isBottomOverlay =
+        isBp ||
+        w == '_FloatingPill' ||
+        w == 'BottomAction' ||
+        (!isSv &&
+            parentAbsY == 0 &&
+            h > 0 &&
+            h < vpH &&
+            absY + h >= vpH + delta - 2 &&
+            absY > vpH * 0.5);
+    if (isBottomOverlay) {
+      final targetAbsY = (absY - delta).clamp(0.0, math.max(0.0, vpH - h));
+      n['y'] = _n(targetAbsY - parentAbsY);
+      final rawKids = n['c'] as List?;
+      if (rawKids != null) _stripInternal(rawKids.cast<Node>());
+      continue;
+    }
+    final rawKids = n['c'] as List?;
+    if (isSv) {
+      final availH = math.min(
+        origH?.toDouble() ?? math.max(0.0, vpH - absY),
+        math.max(0.0, vpH - absY),
+      );
+      if (rawKids != null && rawKids.isNotEmpty) {
+        final scKids = rawKids.cast<Node>();
+        _stripInternal(scKids);
+        var contentBottom = 0.0;
+        for (final ch in scKids) {
+          final cb = ((ch['y'] as num? ?? 0) + (ch['h'] as num? ?? 0)).toDouble();
+          if (cb > contentBottom) contentBottom = cb;
+        }
+        if (contentBottom > availH + 1) {
+          final layout = n.remove('layout');
+          n['c'] = <Node>[
+            {
+              't': 'frame',
+              'w': 'ScrollContent',
+              'x': 0,
+              'y': 0,
+              'w_': n['w_'],
+              'h': _n(contentBottom),
+              if (layout != null) 'layout': layout,
+              'c': scKids,
+            },
+          ];
+          n['clip'] = true;
+          n['overflow'] = 'vertical';
+          n['scroll'] = [0, 0];
+        }
+      }
+      n['h'] = _n(availH);
+      continue;
+    }
+    final isRail =
+        w == 'AppNav' && (n['w_'] as num? ?? 0) < 160 && h > vpH - 24;
+    if (rawKids != null) {
+      _fixViewport(rawKids.cast<Node>(), absY, vpH, delta);
+    }
+    if (isRail) {
+      n['h'] = _n(math.max(0.0, vpH - absY));
+    } else if (n['t'] == 'frame' && absY < vpH && absY + h > vpH + 0.5) {
+      n['h'] = _n(vpH - absY);
+    }
+  }
 }
 
 /// The tree as a map. CustomPaint pictures are written only when [outDir] and
@@ -32,11 +202,12 @@ Future<Map<String, Object?>> figmaTree(
   WidgetTester t, {
   String? outDir,
   String? stem,
+  bool fullScroll = false,
 }) async {
   final comps = _loadComps();
+  final origPhysical = t.view.physicalSize;
   final dpr = t.view.devicePixelRatio;
-  final size = t.view.physicalSize / dpr;
-  final screen = Offset.zero & size;
+  final size = origPhysical / dpr;
 
   // Painter pictures: each painter paints alone, on a transparent ground.
   final jobs = <(String, Object, Size)>[]; // a CustomPainter or a leaf RenderBox
@@ -49,17 +220,8 @@ Future<Map<String, Object?>> figmaTree(
     return 'assets/$name';
   }
 
-  final ix = _Index(comps, _loadProps(), _loadTexts());
-  final root = t.binding.rootElement;
-  if (root != null) ix.visit(root, const [], null);
-
-  final em = _Emitter(ix, screen, paintFor);
-  final kids = <Node>[];
-  for (final v in t.binding.renderViews) {
-    kids.addAll(em.emit(v, Offset.zero));
-  }
-
-  if (jobs.isNotEmpty) {
+  Future<void> runJobs() async {
+    if (jobs.isEmpty) return;
     final dir = Directory('$outDir/assets')..createSync(recursive: true);
     await t.runAsync(() async {
       for (final (name, who, size) in jobs) {
@@ -94,6 +256,183 @@ Future<Map<String, Object?>> figmaTree(
         }
       }
     });
+  }
+
+  List<ScrollableState> findVerticalScrollables(Element? root) {
+    final out = <ScrollableState>[];
+    if (root == null) return out;
+    void walk(Element e) {
+      if (e is StatefulElement && e.state is ScrollableState) {
+        final s = e.state as ScrollableState;
+        if (axisDirectionToAxis(s.axisDirection) == Axis.vertical) {
+          out.add(s);
+        }
+      }
+      e.visitChildren(walk);
+    }
+
+    walk(root);
+    return out;
+  }
+
+  Set<RenderObject> collectVerticalViewports(List<ScrollableState> list) {
+    final out = <RenderObject>{};
+    void scan(RenderObject o) {
+      if (_isVerticalViewport(o)) {
+        out.add(o);
+        return;
+      }
+      o.visitChildren(scan);
+    }
+
+    for (final s in list) {
+      if (!s.mounted) continue;
+      final ro = s.context.findRenderObject();
+      if (ro != null) scan(ro);
+    }
+    return out;
+  }
+
+  double computeMaxExtra(List<ScrollableState> list) {
+    var m = 0.0;
+    for (final s in list) {
+      if (!s.mounted) continue;
+      final pos = s.position;
+      if (pos.hasContentDimensions &&
+          pos.maxScrollExtent.isFinite &&
+          pos.maxScrollExtent > m) {
+        m = pos.maxScrollExtent;
+      }
+    }
+    return m.clamp(0.0, 4000.0);
+  }
+
+  final kids = <Node>[];
+  final initialScrollables =
+      fullScroll ? findVerticalScrollables(t.binding.rootElement) : const <ScrollableState>[];
+  final maxExtra = fullScroll ? computeMaxExtra(initialScrollables) : 0.0;
+
+  if (fullScroll && size.height >= 600 && maxExtra > 1) {
+    // Case A: temporarily expand viewport height so lazy slivers lay out cleanly.
+    final origVpHeights = <RenderObject, double>{};
+    for (final vp in collectVerticalViewports(initialScrollables)) {
+      if (vp is RenderBox && vp.hasSize) {
+        origVpHeights[vp] = vp.size.height;
+      }
+    }
+    try {
+      var extra = math.min(4000.0, maxExtra + 120.0);
+      t.view.physicalSize = Size(
+        origPhysical.width,
+        origPhysical.height + extra * dpr,
+      );
+      await t.pump();
+      if (extra < 4000.0) {
+        final remaining = computeMaxExtra(
+          findVerticalScrollables(t.binding.rootElement),
+        );
+        if (remaining > 1) {
+          extra = math.min(4000.0, extra + remaining + 120.0);
+          t.view.physicalSize = Size(
+            origPhysical.width,
+            origPhysical.height + extra * dpr,
+          );
+          await t.pump();
+        }
+      }
+      final expandedSize = t.view.physicalSize / dpr;
+      final delta = expandedSize.height - size.height;
+      final curRoot = t.binding.rootElement;
+      final svSet = collectVerticalViewports(findVerticalScrollables(curRoot));
+      final bpSet = <RenderObject>{};
+      for (final v in t.binding.renderViews) {
+        _collectBottomPinned(v, bpSet);
+      }
+
+      final ix = _Index(comps, _loadProps(), _loadTexts());
+      if (curRoot != null) ix.visit(curRoot, const [], null);
+
+      final em = _Emitter(
+        ix,
+        Offset.zero & expandedSize,
+        paintFor,
+        scrollViewRenderObjects: svSet,
+        bottomPinnedRenderObjects: bpSet,
+        origVpHeights: origVpHeights,
+      );
+      for (final v in t.binding.renderViews) {
+        kids.addAll(em.emit(v, Offset.zero));
+      }
+      await runJobs();
+      if (delta > 1) {
+        _fixViewport(kids, 0, size.height, delta);
+      } else {
+        _stripInternal(kids);
+      }
+    } finally {
+      t.view.physicalSize = origPhysical;
+      await t.pump();
+    }
+  } else if (fullScroll && size.height < 600 && initialScrollables.isNotEmpty) {
+    // Case B: short viewport (<600) — never cross the 600px breakpoint.
+    // Raise cacheExtent on vertical RenderViewportBase nodes and stop culling below screen.
+    final initialViewports = collectVerticalViewports(initialScrollables);
+    final savedCache = <(RenderViewportBase, double?, CacheExtentStyle)>[];
+    for (final vp in initialViewports) {
+      if (vp is RenderViewportBase) {
+        savedCache.add((vp, vp.cacheExtent, vp.cacheExtentStyle));
+      }
+    }
+    try {
+      if (savedCache.isNotEmpty) {
+        for (final (vp, _, _) in savedCache) {
+          vp.cacheExtent = 4000.0;
+          vp.cacheExtentStyle = CacheExtentStyle.pixel;
+          vp.markNeedsLayout();
+        }
+        await t.pump();
+      }
+      final curRoot = t.binding.rootElement;
+      final svSet = collectVerticalViewports(findVerticalScrollables(curRoot));
+
+      final ix = _Index(comps, _loadProps(), _loadTexts());
+      if (curRoot != null) ix.visit(curRoot, const [], null);
+
+      final em = _Emitter(
+        ix,
+        Offset.zero & size,
+        paintFor,
+        scrollViewRenderObjects: svSet,
+        allowBelowScreen: true,
+      );
+      for (final v in t.binding.renderViews) {
+        kids.addAll(em.emit(v, Offset.zero));
+      }
+      await runJobs();
+      _wrapScrollViews(kids);
+    } finally {
+      if (savedCache.isNotEmpty) {
+        for (final (vp, ce, ces) in savedCache) {
+          if (vp.attached) {
+            vp.cacheExtent = ce;
+            vp.cacheExtentStyle = ces;
+            vp.markNeedsLayout();
+          }
+        }
+        await t.pump();
+      }
+    }
+  } else {
+    final screen = Offset.zero & size;
+    final ix = _Index(comps, _loadProps(), _loadTexts());
+    final root = t.binding.rootElement;
+    if (root != null) ix.visit(root, const [], null);
+
+    final em = _Emitter(ix, screen, paintFor);
+    for (final v in t.binding.renderViews) {
+      kids.addAll(em.emit(v, Offset.zero));
+    }
+    await runJobs();
   }
 
   return {
@@ -323,10 +662,23 @@ class _Index {
 }
 
 class _Emitter {
-  _Emitter(this.ix, this.screen, this.paintFor);
+  _Emitter(
+    this.ix,
+    this.screen,
+    this.paintFor, {
+    this.scrollViewRenderObjects = const {},
+    this.bottomPinnedRenderObjects = const {},
+    this.origVpHeights = const {},
+    this.allowBelowScreen = false,
+  });
   final _Index ix;
   final Rect screen;
   final String? Function(Object, Size) paintFor;
+  final Set<RenderObject> scrollViewRenderObjects;
+  final Set<RenderObject> bottomPinnedRenderObjects;
+  final Map<RenderObject, double> origVpHeights;
+  final bool allowBelowScreen;
+  int _svDepth = 0;
   final _usedProps = Map<Object, Set<String>>.identity();
 
   Rect? _rect(RenderObject o) {
@@ -343,10 +695,14 @@ class _Emitter {
       if (g == null) return null;
       final c = o.constraints;
       final v = axisDirectionToAxis(c.axisDirection) == Axis.vertical;
+      final extent =
+          (allowBelowScreen && _svDepth > 0 && v)
+              ? math.max(g.paintExtent, g.scrollExtent)
+              : g.paintExtent;
       final s =
           v
-              ? Size(c.crossAxisExtent, g.paintExtent)
-              : Size(g.paintExtent, c.crossAxisExtent);
+              ? Size(c.crossAxisExtent, extent)
+              : Size(extent, c.crossAxisExtent);
       return MatrixUtils.transformRect(o.getTransformTo(null), Offset.zero & s);
     }
     return null;
@@ -554,9 +910,16 @@ class _Emitter {
     // A flex child that takes room stays, even empty: dropping it moves its neighbours (an empty first cell of a calendar row).
     final pdf = o.parentData;
     final room = pdf is FlexParentData && (pdf.flex ?? 0) > 0 && r != null && (r.width > 0.1 || r.height > 0.1);
+    final offScreen =
+        allowBelowScreen && _svDepth > 0
+            ? (r != null &&
+                (r.right < screen.left - 4 ||
+                    r.left > screen.right + 4 ||
+                    r.bottom < screen.top - 4))
+            : (r != null && !r.overlaps(screen.inflate(4)));
     if (r != null &&
         ((r.width <= 0.1 || r.height <= 0.1) && !room ||
-            !r.overlaps(screen.inflate(4)) && !_insideCutComponent(o))) {
+            offScreen && !_insideCutComponent(o))) {
       return [];
     }
     if (o is RenderParagraph && r != null) return _paragraph(o, r, origin);
@@ -595,8 +958,16 @@ class _Emitter {
             : null;
     final cp = back != null || front != null;
     final isFlex = o is RenderFlex || o is RenderWrap;
+    final isSv = scrollViewRenderObjects.contains(o);
+    final isBp = bottomPinnedRenderObjects.contains(o);
     if (r == null ||
-        !(paint.isNotEmpty || pad != null || hasMark || isFlex || cp)) {
+        !(paint.isNotEmpty ||
+            pad != null ||
+            hasMark ||
+            isFlex ||
+            cp ||
+            isSv ||
+            isBp)) {
       if (r != null && kids.isEmpty && _paintsAlone(o)) {
         final img = paintFor(o, (o as RenderBox).size);
         if (img != null) {
@@ -609,6 +980,12 @@ class _Emitter {
     }
 
     final node = _base(o, r, origin, 'frame')..addAll(paint);
+    if (isSv) {
+      node['__sv'] = true;
+      final oh = origVpHeights[o];
+      if (oh != null) node['__origH'] = oh;
+    }
+    if (isBp) node['__bp'] = true;
     _mark(o, node);
     _hug(o, node);
     final c = <Node>[];
@@ -628,14 +1005,25 @@ class _Emitter {
 
         final behind = picture(back), ahead = picture(front);
     final one = (behind == null) != (ahead == null) ? (behind ?? ahead) : null;
-    if (one != null && kids.isEmpty && paint.isEmpty && !hasMark && pad == null) {
+    if (one != null &&
+        kids.isEmpty &&
+        paint.isEmpty &&
+        !hasMark &&
+        pad == null &&
+        !isSv &&
+        !isBp) {
       final im = _base(o, r, origin, 'image')..['image'] = one['image'];
       _mark(o, im);
       return [im];
     }
     if (behind != null) c.add(behind);
-    for (final k in kids) {
-      c.addAll(emit(k, r.topLeft));
+    if (isSv) _svDepth++;
+    try {
+      for (final k in kids) {
+        c.addAll(emit(k, r.topLeft));
+      }
+    } finally {
+      if (isSv) _svDepth--;
     }
     if (ahead != null) c.add(ahead);
     final layout = <String, Object?>{};
@@ -800,11 +1188,17 @@ class _Emitter {
   /// A padding or paint frame with one plain frame inside takes over its layout and children.
   void _absorb(Node f) {
     final c = f['c'] as List<Node>?;
-    if (c == null || c.length != 1 || f.containsKey('scroll')) return;
+    if (c == null ||
+        c.length != 1 ||
+        f.containsKey('scroll') ||
+        f.containsKey('__sv') ||
+        f.containsKey('__bp')) return;
     final ch = c.first;
     final fl = (f['layout'] as Map<String, Object?>?) ?? {};
     if (ch['t'] != 'frame' || fl.containsKey('dir')) return;
-    if (_paintKeys.any(ch.containsKey)) return;
+    if (_paintKeys.any(ch.containsKey) ||
+        ch.containsKey('__sv') ||
+        ch.containsKey('__bp')) return;
     final cl = (ch['layout'] as Map<String, Object?>?) ?? {};
     if (cl.containsKey('pad') && fl.containsKey('pad')) return;
     final p = (fl['pad'] as List?)?.cast<num>() ?? [0, 0, 0, 0];
@@ -843,6 +1237,8 @@ class _Emitter {
     final plain =
         !f.containsKey('min') &&
         !f.containsKey('scroll') &&
+        !f.containsKey('__sv') &&
+        !f.containsKey('__bp') &&
             (!_paintKeys.any(f.containsKey) && f['layout'] == null ||
         c.isEmpty && !_paintKeys.any(f.containsKey));
     final layout = f['layout'] as Map<String, Object?>?;

@@ -42,11 +42,21 @@ if (p01) {
   const first01 = p01.children.slice().sort((a, b) => a.y - b.y).find((n) => n.type === 'FRAME') || p01.children[0];
   if (first01) exploreLinks.push(['Foundations', first01.id]);
 }
-const p04 = findPage((p) => p.name.startsWith('04'));
+const p04 = findPage((p) => p.name.startsWith('04') && !p.name.startsWith('04b'));
 if (p04) {
   await p04.loadAsync();
   const first04 = p04.children.filter((n) => n.type === 'SECTION').sort((a, b) => a.y - b.y)[0] || p04.children[0];
   if (first04) exploreLinks.push(['User flows', first04.id]);
+}
+const p04b = findPage((p) => p.name.startsWith('04b'));
+if (p04b) {
+  await p04b.loadAsync();
+  const startId = (p04b.flowStartingPoints && p04b.flowStartingPoints[0] && p04b.flowStartingPoints[0].nodeId) || null;
+  const first04b =
+    (startId && p04b.children.find((n) => n.id === startId)) ||
+    p04b.children.find((n) => n.getSharedPluginData('pointer', 'wireframe') === 'phone:semester') ||
+    p04b.children[0];
+  if (first04b) exploreLinks.push(['Interactive wireframe (Play)', first04b.id]);
 }
 const p03b = findPage((p) => p.name.startsWith('03b'));
 if (p03b) {

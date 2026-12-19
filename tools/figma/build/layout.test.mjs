@@ -265,3 +265,164 @@ test('fake_figma: new plugin API helpers work as expected', async () => {
   assert.ok(Array.isArray(cols[0].modes));
   assert.equal(cols[0].modes[0].modeId, 'm');
 });
+
+test('lib: overflowDirection VERTICAL and clipsContent true when t.overflow === vertical', async () => {
+  const f = makeFigma({ variables: FULL_VARS });
+  const PB = loadLib(f);
+
+  const st = await PB.placeScreen({
+    screen: 'scroll',
+    state: 'Default',
+    device: 'Phone',
+    tree: {
+      t: 'frame',
+      w: 'Scaffold',
+      w_: 390,
+      h: 844,
+      fill: { v: 'Colour/surface' },
+      c: [
+        {
+          t: 'frame',
+          w: 'SingleChildScrollView',
+          w_: 390,
+          h: 600,
+          overflow: 'vertical',
+          c: [txt('Scrollable content')],
+        },
+      ],
+    },
+  }, 'Scroll');
+
+  const root = await f.getNodeByIdAsync(st.frameId);
+  const scroller = root.findOne((n) => n.overflowDirection === 'VERTICAL');
+  assert.ok(scroller, 'expected a frame with overflowDirection === VERTICAL');
+  assert.equal(scroller.clipsContent, true);
+});
+
+test('lib: placeScreen(a, Semester, 03) redraws variant on page 03b in place', async () => {
+  const f = makeFigma({ variables: FULL_VARS });
+  const PB = loadLib(f);
+
+  const p03 = f.page('03');
+  const p03b = f.createPage();
+  p03b.name = '03b Screen Components';
+  const p03Idx = f.root.children.indexOf(p03);
+  f.root.insertChild(p03Idx + 1, p03b);
+
+  await f.setCurrentPageAsync(p03b);
+  const v = f.createComponent();
+  v.name = 'Device=Phone, State=Default';
+  v.setSharedPluginData('pointer', 'id', 'id: semester · state: Default · device: Phone');
+  v.resize(390, 800);
+  const stale = f.createText();
+  stale.characters = 'Old';
+  v.appendChild(stale);
+  const set = f.combineAsVariants([v], p03b);
+  set.name = 'Screen / Semester';
+
+  // Live instance sitting on 03
+  await f.setCurrentPageAsync(p03);
+  const inst = v.createInstance();
+
+  const st = await PB.placeScreen({
+    screen: 'semester',
+    state: 'Default',
+    device: 'Phone',
+    tree: { t: 'frame', w: 'Scaffold', w_: 390, h: 844, fill: { v: 'Colour/surface' }, c: [txt('Updated')] },
+  }, 'Semester', '03');
+
+  assert.equal(st.frameId, v.id);
+  assert.equal(f.currentPage, p03b);
+  assert.equal(v.name, 'Device=Phone, State=Default');
+  assert.equal(v.getSharedPluginData('pointer', 'id'), 'id: semester · state: Default · device: Phone');
+  assert.equal(v.width, 390);
+  assert.equal(v.height, 844);
+  assert.equal(v.clipsContent, true);
+  assert.equal(v.findOne((n) => n.type === 'TEXT').characters, 'Updated');
+  assert.equal(await inst.getMainComponentAsync(), v);
+  assert.equal(p03.children.filter((n) => n.type === 'SECTION').length, 0);
+});
+
+test('prototype: builds 5 Phone + 5 Desktop frames, wires 40 cross-frame reactions, 2 flows, preserves manual nodes, and is idempotent', async () => {
+  const protoScript = readFileSync(new URL('./prototype.js', import.meta.url), 'utf8');
+  const f = makeFigma({
+    variables: ['Colour/background', 'Colour/surface', 'Colour/ink', 'Colour/accent', 'Colour/text', 'Colour/textMuted', 'Colour/outline'],
+  });
+
+  // Add page 03b and page 04 in expected order
+  const p03 = f.page('03');
+  const p03b = f.createPage();
+  p03b.name = '03b Screen Components';
+  f.root.insertChild(f.root.children.indexOf(p03) + 1, p03b);
+  const p04 = f.createPage();
+  p04.name = '04 User Flows';
+  f.root.insertChild(f.root.children.indexOf(p03b) + 1, p04);
+
+  await f.setCurrentPageAsync(p03b);
+  const defs = [
+    ['Semester', 'Default'],
+    ['Stats', 'Default'],
+    ['Calendar', 'Default'],
+    ['More', 'Default'],
+    ['Controls', 'Owner'],
+  ];
+  for (const [title, state] of defs) {
+    const phone = f.createComponent();
+    phone.name = `Device=Phone, State=${state}`;
+    phone.resize(390, 844);
+    const desktop = f.createComponent();
+    desktop.name = `Device=Desktop, State=${state}`;
+    desktop.resize(title === 'Semester' ? 1440 : 1200, 900);
+    const set = f.combineAsVariants([phone, desktop], p03b);
+    set.name = `Screen / ${title}`;
+  }
+
+  const run = () => new AsyncFn('figma', protoScript)(f);
+  const r1 = await run();
+
+  const p04b = f.page('04b');
+  assert.ok(p04b, '04b - Interactive Wireframe page created');
+  assert.equal(p04b.name, '04b - Interactive Wireframe');
+  assert.equal(f.root.children.indexOf(p04b), f.root.children.indexOf(p04) + 1, '04b inserted right after 04');
+  assert.equal(r1.phoneFrameIds.length, 5);
+  assert.equal(r1.desktopFrameIds.length, 5);
+  assert.equal(r1.reactionCount, 40);
+  assert.equal(r1.flowCount, 2);
+  assert.deepEqual(r1.missing, []);
+  assert.equal(p04b.flowStartingPoints.length, 2);
+  assert.equal(p04b.flowStartingPoints[0].name, 'Phone App (390)');
+  assert.equal(p04b.flowStartingPoints[0].nodeId, r1.phoneFrameIds[0]);
+  assert.equal(p04b.flowStartingPoints[1].name, 'Desktop App (1440)');
+  assert.equal(p04b.flowStartingPoints[1].nodeId, r1.desktopFrameIds[0]);
+
+  const validFrameIds = new Set([...r1.phoneFrameIds, ...r1.desktopFrameIds]);
+  const reactiveNodes = p04b.findAll((n) => n.reactions && n.reactions.length > 0);
+  assert.equal(reactiveNodes.length, 40);
+  for (const rn of reactiveNodes) {
+    assert.equal(rn.reactions[0].trigger.type, 'ON_CLICK');
+    const action = rn.reactions[0].actions[0];
+    assert.equal(action.type, 'NODE');
+    assert.equal(action.navigation, 'NAVIGATE');
+    assert.ok(validFrameIds.has(action.destinationId), `valid destinationId ${action.destinationId}`);
+    let top = rn;
+    while (top.parent && top.parent.type !== 'PAGE') top = top.parent;
+    assert.notEqual(action.destinationId, top.id, 'NAVIGATE reaction must target a different top-level frame');
+  }
+
+  // Add a manual node that must survive re-run
+  await f.setCurrentPageAsync(p04b);
+  const manual = f.createFrame();
+  manual.name = 'Designer Note';
+  manual.x = 500;
+  manual.y = 2200;
+
+  const r2 = await run();
+  assert.equal(r2.phoneFrameIds.length, 5);
+  assert.equal(r2.desktopFrameIds.length, 5);
+  assert.equal(r2.reactionCount, 40);
+  assert.equal(r2.flowCount, 2);
+  assert.deepEqual(r2.missing, []);
+  assert.equal(p04b.children.filter((n) => n.getSharedPluginData('pointer', 'wireframe')).length, 10);
+  assert.ok(p04b.children.includes(manual), 'manual user node must be left untouched');
+  assert.equal(manual.removed, undefined);
+});

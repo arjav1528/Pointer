@@ -277,6 +277,8 @@ function applyStyle(n, t, ctx, st) {
   }
   n.effects = shadowEffects(t);
   n.clipsContent = !!t.clip;
+  if (t.overflow === 'vertical') { n.clipsContent = true; try { n.overflowDirection = 'VERTICAL'; } catch (e) { refuse(st, 'overflowDirection', t, e); } }
+  else if (t.overflow === 'horizontal') { n.clipsContent = true; try { n.overflowDirection = 'HORIZONTAL'; } catch (e) { refuse(st, 'overflowDirection', t, e); } }
   if (t.opacity != null) n.opacity = t.opacity;
   if (t.layout) {
     if (t.layout.main === 'spaceAround' || t.layout.main === 'spaceEvenly') st.approxJustify++;
@@ -928,9 +930,21 @@ async function placeScreen(a, sectionName, pagePrefix = '03') {
   await sigIndex(ctx);
   await figma.setCurrentPageAsync(page);
   a = { ...a, id: a.id || `id: ${a.screen} · state: ${a.state} · device: ${a.device}`, x: a.x || 0, y: a.y || 0 };
-  const set = page.findOne((n) => n.type === 'COMPONENT_SET' && n.name === 'Screen / ' + sectionName);
-  const variant = set ? set.children.find((n) => n.type === 'COMPONENT' && n.getSharedPluginData('pointer', 'id') === a.id) : null;
+  const p03b = (pagePrefix === '03' || pagePrefix === '03b') ? pageByPrefix('03b') : null;
+  let targetPage = null, variant = null;
+  if (p03b) {
+    if (p03b !== page) await p03b.loadAsync();
+    const set = p03b.findOne((n) => n.type === 'COMPONENT_SET' && n.name === 'Screen / ' + sectionName);
+    variant = set ? set.children.find((n) => n.type === 'COMPONENT' && n.getSharedPluginData('pointer', 'id') === a.id) : null;
+    if (variant) targetPage = p03b;
+  }
+  if (!variant) {
+    const set = page.findOne((n) => n.type === 'COMPONENT_SET' && n.name === 'Screen / ' + sectionName);
+    variant = set ? set.children.find((n) => n.type === 'COMPONENT' && n.getSharedPluginData('pointer', 'id') === a.id) : null;
+    if (variant) targetPage = page;
+  }
   if (variant) {
+    if (figma.currentPage !== targetPage) await figma.setCurrentPageAsync(targetPage);
     const st = newStats();
     clear(variant);
     applyStyle(variant, a.tree, ctx, st); size(variant, a.tree);

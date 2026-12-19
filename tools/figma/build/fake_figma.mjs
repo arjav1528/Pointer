@@ -7,7 +7,8 @@ export function makeFigma({ variables = [], styles = [] } = {}) {
   const instances = [];
   class N {
     constructor(type) {
-      Object.assign(this, { id: `${++seq}:${seq}`, type, name: type, _c: [], parent: null, _pd: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', x: 0, y: 0, width: 100, height: 100, boundVariables: {}, description: '', topLeftRadius: 0, topRightRadius: 0, bottomRightRadius: 0, bottomLeftRadius: 0, strokeWeight: 1, clipsContent: false });
+      Object.assign(this, { id: `${++seq}:${seq}`, type, name: type, _c: [], parent: null, _pd: {}, fills: [], strokes: [], effects: [], layoutMode: 'NONE', x: 0, y: 0, width: 100, height: 100, boundVariables: {}, description: '', topLeftRadius: 0, topRightRadius: 0, bottomRightRadius: 0, bottomLeftRadius: 0, strokeWeight: 1, clipsContent: false, overflowDirection: 'NONE', reactions: [] });
+      if (type === 'PAGE') this.flowStartingPoints = [];
       this.defs = {}; this.componentProperties = {};
     }
     // Figma refuses HUG on a frame without auto layout
@@ -50,6 +51,7 @@ export function makeFigma({ variables = [], styles = [] } = {}) {
     resize(w, h) { this.width = w; this.height = h; }
     setBoundVariable(f, v) { if (v) this.boundVariables[f] = { id: v.id }; else delete this.boundVariables[f]; }
     async setTextStyleIdAsync(id) { this.textStyleId = id; }
+    async setReactionsAsync(r) { this.reactions = r; }
     async getMainComponentAsync() { return this.mainComponent; }
     async getInstancesAsync() { return instances.filter((i) => i.mainComponent === this); }
     // the layout is not computed here: positions are x,y, sizes are what was set (the real file decides sizes)
