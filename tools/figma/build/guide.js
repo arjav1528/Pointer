@@ -54,7 +54,7 @@ if (p04b) {
   const startId = (p04b.flowStartingPoints && p04b.flowStartingPoints[0] && p04b.flowStartingPoints[0].nodeId) || null;
   const first04b =
     (startId && p04b.children.find((n) => n.id === startId)) ||
-    p04b.children.find((n) => n.getSharedPluginData('pointer', 'wireframe') === 'phone:semester') ||
+    p04b.children.find((n) => n.getSharedPluginData('pointer', 'wireframe') === 'player') ||
     p04b.children[0];
   if (first04b) exploreLinks.push(['Interactive wireframe (Play)', first04b.id]);
 }

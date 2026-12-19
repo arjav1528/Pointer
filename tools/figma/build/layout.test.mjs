@@ -343,11 +343,21 @@ test('lib: placeScreen(a, Semester, 03) redraws variant on page 03b in place', a
   assert.equal(p03.children.filter((n) => n.type === 'SECTION').length, 0);
 });
 
-test('prototype: builds 5 Phone + 5 Desktop frames, wires 40 cross-frame reactions, 2 flows, preserves manual nodes, and is idempotent', async () => {
+test('prototype: builds App Preview Studio on 04b with CHANGE_TO, SET_VARIABLE_MODE, hotspots, no fake nav, and idempotent re-run', async () => {
   const protoScript = readFileSync(new URL('./prototype.js', import.meta.url), 'utf8');
   const f = makeFigma({
     variables: ['Colour/background', 'Colour/surface', 'Colour/ink', 'Colour/accent', 'Colour/text', 'Colour/textMuted', 'Colour/outline'],
   });
+  // Wrap collections in test mock to expose Light + Dark modes on Colour without modifying fake_figma.mjs
+  f.variables.getLocalVariableCollectionsAsync = async () => [{
+    id: 'c1',
+    defaultModeId: 'm_light',
+    name: 'Colour',
+    modes: [
+      { modeId: 'm_light', name: 'Light' },
+      { modeId: 'm_dark', name: 'Dark' },
+    ],
+  }];
 
   // Add page 03b and page 04 in expected order
   const p03 = f.page('03');
@@ -359,21 +369,60 @@ test('prototype: builds 5 Phone + 5 Desktop frames, wires 40 cross-frame reactio
   f.root.insertChild(f.root.children.indexOf(p03b) + 1, p04);
 
   await f.setCurrentPageAsync(p03b);
-  const defs = [
-    ['Semester', 'Default'],
-    ['Stats', 'Default'],
-    ['Calendar', 'Default'],
-    ['More', 'Default'],
-    ['Controls', 'Owner'],
+  const screenDefs = [
+    ['Semester', ['Default', 'Empty']],
+    ['Stats', ['Default', 'Degree']],
+    ['Calendar', ['Default', 'Offline']],
+    ['More', ['Default', 'With back button']],
+    ['Controls', ['Owner', 'Admin']],
   ];
-  for (const [title, state] of defs) {
-    const phone = f.createComponent();
-    phone.name = `Device=Phone, State=${state}`;
-    phone.resize(390, 844);
-    const desktop = f.createComponent();
-    desktop.name = `Device=Desktop, State=${state}`;
-    desktop.resize(title === 'Semester' ? 1440 : 1200, 900);
-    const set = f.combineAsVariants([phone, desktop], p03b);
+  const devSizes = {
+    Phone: [390, 844],
+    Tablet: [768, 1024],
+    Desktop: [1440, 900],
+  };
+
+  for (const [title, states] of screenDefs) {
+    const comps = [];
+    for (const dev of ['Phone', 'Tablet', 'Desktop']) {
+      const [w, h] = devSizes[dev];
+      for (const state of states) {
+        const c = f.createComponent();
+        c.name = `Device=${dev}, State=${state}`;
+        c.resize(w, h);
+        if (title === 'Semester') {
+          const scroller = f.createFrame();
+          scroller.name = 'ScrollBody';
+          scroller.overflowDirection = 'VERTICAL';
+          scroller.resize(w, h);
+          c.appendChild(scroller);
+
+          const nav = f.createFrame();
+          nav.name = 'AppNav';
+          nav.x = dev === 'Desktop' ? 0 : 16;
+          nav.y = dev === 'Desktop' ? 0 : h - 72;
+          nav.resize(dev === 'Desktop' ? 96 : w - 32, dev === 'Desktop' ? h : 56);
+          c.appendChild(nav);
+          for (let idx = 0; idx < 5; idx++) {
+            const item = f.createFrame();
+            item.name = dev === 'Desktop' ? `_RailItem ${idx}` : `_IconItem ${idx}`;
+            item.resize(dev === 'Desktop' ? 72 : 56, 44);
+            item.x = dev === 'Desktop' ? 12 : idx * 60;
+            item.y = dev === 'Desktop' ? 80 + idx * 64 : 6;
+            nav.appendChild(item);
+          }
+        } else if (title === 'More') {
+          const back = f.createFrame();
+          back.name = 'CircleIconButton';
+          back.x = 16;
+          back.y = 20;
+          back.resize(40, 40);
+          c.appendChild(back);
+        }
+        comps.push(c);
+      }
+    }
+    const set = f.combineAsVariants(comps, p03b);
     set.name = `Screen / ${title}`;
   }
 
@@ -384,30 +433,74 @@ test('prototype: builds 5 Phone + 5 Desktop frames, wires 40 cross-frame reactio
   assert.ok(p04b, '04b - Interactive Wireframe page created');
   assert.equal(p04b.name, '04b - Interactive Wireframe');
   assert.equal(f.root.children.indexOf(p04b), f.root.children.indexOf(p04) + 1, '04b inserted right after 04');
-  assert.equal(r1.phoneFrameIds.length, 5);
-  assert.equal(r1.desktopFrameIds.length, 5);
-  assert.equal(r1.reactionCount, 40);
-  assert.equal(r1.flowCount, 2);
+  assert.equal(r1.variantCount, 30);
   assert.deepEqual(r1.missing, []);
-  assert.equal(p04b.flowStartingPoints.length, 2);
-  assert.equal(p04b.flowStartingPoints[0].name, 'Phone App (390)');
-  assert.equal(p04b.flowStartingPoints[0].nodeId, r1.phoneFrameIds[0]);
-  assert.equal(p04b.flowStartingPoints[1].name, 'Desktop App (1440)');
-  assert.equal(p04b.flowStartingPoints[1].nodeId, r1.desktopFrameIds[0]);
+  assert.equal(r1.flowCount, 1);
+  assert.equal(p04b.flowStartingPoints[0].name, 'Pointer App Preview');
+  assert.equal(p04b.flowStartingPoints[0].nodeId, r1.playerFrameId);
 
-  const validFrameIds = new Set([...r1.phoneFrameIds, ...r1.desktopFrameIds]);
-  const reactiveNodes = p04b.findAll((n) => n.reactions && n.reactions.length > 0);
-  assert.equal(reactiveNodes.length, 40);
-  for (const rn of reactiveNodes) {
-    assert.equal(rn.reactions[0].trigger.type, 'ON_CLICK');
-    const action = rn.reactions[0].actions[0];
-    assert.equal(action.type, 'NODE');
-    assert.equal(action.navigation, 'NAVIGATE');
-    assert.ok(validFrameIds.has(action.destinationId), `valid destinationId ${action.destinationId}`);
-    let top = rn;
-    while (top.parent && top.parent.type !== 'PAGE') top = top.parent;
-    assert.notEqual(action.destinationId, top.id, 'NAVIGATE reaction must target a different top-level frame');
+  const player = p04b.children.find((n) => n.id === r1.playerFrameId);
+  assert.ok(player);
+  assert.equal(player.name, 'Pointer App Preview');
+  assert.equal(player.x, 0);
+  assert.equal(player.y, 0);
+  assert.equal(player.width, 1520);
+  assert.equal(player.height, 1220);
+
+  const studioSet = await f.getNodeByIdAsync(r1.studioSetId);
+  assert.ok(studioSet);
+  assert.equal(studioSet.type, 'COMPONENT_SET');
+  assert.equal(studioSet.name, 'App Preview Studio');
+  const variantIds = new Set(studioSet.children.map((c) => c.id));
+  const variantByName = new Map(studioSet.children.map((c) => [c.name, c]));
+
+  // Verify zero fake nav bars / rails anywhere on 04b
+  assert.equal(p04b.findAll((n) => n.name === 'Interactive Nav' || n.name === 'Interactive Rail').length, 0);
+
+  // Verify every CHANGE_TO targets a distinct valid variant inside App Preview Studio (no self-targeting)
+  let checkedChangeTo = 0;
+  for (const v of studioSet.children) {
+    const reactive = v.findAll((n) => n.reactions && n.reactions.length > 0);
+    for (const rn of reactive) {
+      const act = rn.reactions[0].actions[0];
+      if (act.type === 'NODE') {
+        assert.equal(rn.reactions[0].trigger.type, 'ON_CLICK');
+        assert.equal(act.navigation, 'CHANGE_TO');
+        assert.ok(variantIds.has(act.destinationId), `valid destinationId on ${v.name} -> ${rn.name}`);
+        assert.notEqual(act.destinationId, v.id, `must not self-target: ${v.name} -> ${rn.name}`);
+        checkedChangeTo += 1;
+      }
+    }
   }
+  assert.equal(checkedChangeTo, r1.changeToCount);
+  assert.ok(r1.changeToCount > 0);
+
+  // Verify Device switch preserves Screen + State, and State switch preserves Screen + Device
+  const statsDegreePhone = variantByName.get('Screen=Stats, Device=Phone, State=Degree');
+  assert.ok(statsDegreePhone);
+  const tabletPill = statsDegreePhone.findOne((n) => n.name === 'Device · Tablet 768');
+  assert.equal(tabletPill.reactions[0].actions[0].destinationId, variantByName.get('Screen=Stats, Device=Tablet, State=Degree').id);
+  const defaultStatePill = statsDegreePhone.findOne((n) => n.name === 'State · Default');
+  assert.equal(defaultStatePill.reactions[0].actions[0].destinationId, variantByName.get('Screen=Stats, Device=Phone, State=Default').id);
+
+  // Verify Scrollable meta badge appears on Semester
+  const semPhone = variantByName.get('Screen=Semester, Device=Phone, State=Default');
+  const metaBadge = semPhone.findOne((n) => n.name === 'Meta Badge');
+  assert.match(metaBadge.findOne((n) => n.type === 'TEXT').characters, /390x844 · Scrollable/);
+
+  // Verify Theme pills wired with SET_VARIABLE_MODE
+  assert.equal(r1.themeError, null);
+  assert.ok(r1.themeReactionCount > 0);
+  const lightPill = semPhone.findOne((n) => n.name === 'Theme · Light');
+  const darkPill = semPhone.findOne((n) => n.name === 'Theme · Dark');
+  assert.equal(lightPill.reactions[0].actions[0].type, 'SET_VARIABLE_MODE');
+  assert.equal(lightPill.reactions[0].actions[0].variableCollectionId, 'c1');
+  assert.equal(lightPill.reactions[0].actions[0].variableModeId, 'm_light');
+  assert.equal(darkPill.reactions[0].actions[0].type, 'SET_VARIABLE_MODE');
+  assert.equal(darkPill.reactions[0].actions[0].variableModeId, 'm_dark');
+
+  // Verify hotspots wired
+  assert.ok(r1.hotspotCount > 0, 'expected at least 1 in-app hotspot wired');
 
   // Add a manual node that must survive re-run
   await f.setCurrentPageAsync(p04b);
@@ -417,12 +510,14 @@ test('prototype: builds 5 Phone + 5 Desktop frames, wires 40 cross-frame reactio
   manual.y = 2200;
 
   const r2 = await run();
-  assert.equal(r2.phoneFrameIds.length, 5);
-  assert.equal(r2.desktopFrameIds.length, 5);
-  assert.equal(r2.reactionCount, 40);
-  assert.equal(r2.flowCount, 2);
+  assert.equal(r2.variantCount, 30);
+  assert.equal(r2.changeToCount, r1.changeToCount);
+  assert.equal(r2.themeReactionCount, r1.themeReactionCount);
+  assert.equal(r2.themeError, null);
+  assert.equal(r2.hotspotCount, r1.hotspotCount);
+  assert.equal(r2.flowCount, 1);
   assert.deepEqual(r2.missing, []);
-  assert.equal(p04b.children.filter((n) => n.getSharedPluginData('pointer', 'wireframe')).length, 10);
+  assert.equal(p04b.children.length, 3, 'topChildren === 3 (player + variants section + manual node)');
   assert.ok(p04b.children.includes(manual), 'manual user node must be left untouched');
   assert.equal(manual.removed, undefined);
 });
