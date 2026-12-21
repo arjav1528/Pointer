@@ -12,6 +12,9 @@ concurrency:
   group: deploy-staging-profile
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   profile:
     runs-on: ubuntu-latest
