@@ -4,6 +4,8 @@ import { readDoc } from "../src/firestore";
 import { student } from "./accounts";
 
 vi.mock("../src/firestore", () => ({ readDoc: vi.fn() }));
+const verify = vi.hoisted(() => vi.fn());
+vi.mock("../src/token", () => ({ verifyIdToken: verify }));
 
 const env = { PROJECT_ID: "p", FIREBASE_SA: "{}", ALLOWED_ORIGINS: "https://a.example,https://b.example" } as any;
 const store = new Map<string, Response>();
@@ -96,8 +98,6 @@ describe("GET /heads/:campus", () => {
 });
 
 describe("GET /live/:campus", () => {
-  const verify = vi.hoisted(() => vi.fn());
-  vi.mock("../src/token", () => ({ verifyIdToken: verify }));
   const fetchHub = vi.fn(async (_r: Request) => new Response("hub"));
   const hubEnv = {
     ...env,
