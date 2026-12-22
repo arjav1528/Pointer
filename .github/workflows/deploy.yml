@@ -15,6 +15,9 @@ concurrency:
   group: pages-deploy
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
   web:
     runs-on: ubuntu-latest
