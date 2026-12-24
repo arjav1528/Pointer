@@ -85,3 +85,6 @@ Read only the row that matches your task.
 - State what you verified. Do not copy a claim from a doc without checking the code.
 - Heavy runs (`flutter test`, emulators, Playwright) go through `tools/qa/heavy.sh` lanes; `tools/qa/run.sh` does this for you.
 - Use `pointer.toml` for config values (toolchain versions, dev-only paths, forbidden paths, legacy files). Known debts and features in progress are in `debts.toml`, baselines in `ratchet.toml`, doc facts in `docs/annotations.toml`; you may edit those three. Security findings stay out of tracked files.
+- An agent running as an orchestrator starts every output message to the user with `Lord,` (e.g. `Lord, <message>`).
+- A subagent working separately for an orchestrator starts every output message with `Master,` (e.g. `Master, <message>`).
+- Orchestrator only: when a subagent forgets to start an output message with `Master,`, it has lost the plot. Close it and start a new session to continue the work.
