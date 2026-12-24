@@ -44,7 +44,18 @@ export function buildT(tokens = JSON.parse(read('tools/figma/design/tokens.json'
     radii: t.styles.standard.radii, density: t.styles.standard.density, space: t.space, sizes: t.sizes,
     device: { width: FRAMES, gutter: FRAMES.map(() => t.space.gutter), contentMax: FRAMES.map((w) => Math.min(w, maxContent)), nav: [t.sizes.nav, t.sizes.nav, rail] },
   };
-  const sch = schemeValues(read('lib/shared/theme/scheme.dart'));
+  const mint = t.schemes?.mint;
+  const hasMint =
+    mint &&
+    ['light', 'dark'].every((m) =>
+      ['accent', 'hero', 'onHero', 'onHeroMuted'].every((r) => mint[m]?.[r]),
+    );
+  const sch = hasMint
+    ? {
+        light: Object.fromEntries(Object.entries(mint.light).map(([k, c]) => [k, h(c)])),
+        dark: Object.fromEntries(Object.entries(mint.dark).map(([k, c]) => [k, h(c)])),
+      }
+    : schemeValues(read('lib/shared/theme/scheme.dart'));
   for (const m of ['light', 'dark']) for (const r of ['accent', 'hero', 'onHero', 'onHeroMuted']) T[m][r] = sch[m][r];
   return T;
 }

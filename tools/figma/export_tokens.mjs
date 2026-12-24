@@ -130,7 +130,7 @@ function parseSchemes(src) {
     const id = body.match(/id:\s*'([^']+)'/)?.[1] ?? m[1];
     const label = body.match(/label:\s*'([^']+)'/)?.[1] ?? id;
     const parseSide = (side) => {
-      const sm = body.match(new RegExp(`${side}:\\s*SchemeColors\\(([\\s\\S]*?)\\)`));
+      const sm = body.match(new RegExp(`${side}:\\s*SchemeColors\\(([\\s\\S]*?)\\n    \\),?`));
       const out = {};
       if (sm) {
         for (const h of sm[1].matchAll(/(\w+):\s*Color\((0x[0-9A-Fa-f]{8})\)/g)) {
