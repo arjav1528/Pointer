@@ -40,6 +40,7 @@ void main() {
             .listSync()
             .whereType<File>()
             .where((f) => f.path.endsWith('.dart'))
+            .where((f) => !f.path.endsWith('.g.dart'))
             .map((f) => f.uri.pathSegments.last.replaceAll('.dart', ''))
             .toSet();
     final want = files.difference(exemptFiles);

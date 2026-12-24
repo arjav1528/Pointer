@@ -82,6 +82,7 @@ Tests that try to break Pointer for every kind of user: a persona matrix (`test/
 - `node tools/figma/build/check_real.mjs <trees/ or resolved/ folder>` runs by hand the checks on the real trees (84 frames, section titles, no missing slot); they need files that are not in the repo, so they are not tests.
 - The draw scripts store code references (`src`, `id`, `at`) as hidden shared plugin data, namespace `pointer`, never as Figma annotations: Figma draws every annotation as a box on the canvas. `layout_kit.js` and `layout_screens.js` (written to `<work>/` by `run_kit.mjs` and `run_screens.mjs`) are run last and write every title and sentence, from `design/widget_notes.json` and the `note` of each state in `design/states.toml`.
 - `tools/figma/export_components.mjs` writes `tools/figma/design/components.json` and `component_fields.g.dart` (the emitter reads slot, option and text fields through the latter); `test/figma/tree_emitter_test.dart` fails when they are stale.
+- `tools/figma/codegen_kit_styles.mjs` writes `lib/shared/widgets/*.style.g.dart` from `tools/figma/design/kit_styles.json` (`docs/topics/05_ui_and_routing.md`, Widget kit). It lays the code out as the Dart formatter does, so it needs no Dart. `--check` fails on a stale, missing or orphaned file; T0 runs it through `test/shared/kit_styles_codegen_test.dart`. Its own tests: `node --test tools/figma/codegen_kit_styles.test.mjs`, by hand.
 
 ## Emulators and the test environment
 
