@@ -377,17 +377,16 @@ Future<Map<String, Object?>> figmaTree(
     // Case B: short viewport (<600) — never cross the 600px breakpoint.
     // Raise cacheExtent on vertical RenderViewportBase nodes and stop culling below screen.
     final initialViewports = collectVerticalViewports(initialScrollables);
-    final savedCache = <(RenderViewportBase, double?, CacheExtentStyle)>[];
+    final savedCache = <(RenderViewportBase, ScrollCacheExtent)>[];
     for (final vp in initialViewports) {
       if (vp is RenderViewportBase) {
-        savedCache.add((vp, vp.cacheExtent, vp.cacheExtentStyle));
+        savedCache.add((vp, vp.scrollCacheExtent));
       }
     }
     try {
       if (savedCache.isNotEmpty) {
-        for (final (vp, _, _) in savedCache) {
-          vp.cacheExtent = 4000.0;
-          vp.cacheExtentStyle = CacheExtentStyle.pixel;
+        for (final (vp, _) in savedCache) {
+          vp.scrollCacheExtent = const ScrollCacheExtent.pixels(4000.0);
           vp.markNeedsLayout();
         }
         await t.pump();
@@ -412,10 +411,9 @@ Future<Map<String, Object?>> figmaTree(
       _wrapScrollViews(kids);
     } finally {
       if (savedCache.isNotEmpty) {
-        for (final (vp, ce, ces) in savedCache) {
+        for (final (vp, sce) in savedCache) {
           if (vp.attached) {
-            vp.cacheExtent = ce;
-            vp.cacheExtentStyle = ces;
+            vp.scrollCacheExtent = sce;
             vp.markNeedsLayout();
           }
         }
@@ -1192,13 +1190,17 @@ class _Emitter {
         c.length != 1 ||
         f.containsKey('scroll') ||
         f.containsKey('__sv') ||
-        f.containsKey('__bp')) return;
+        f.containsKey('__bp')) {
+      return;
+    }
     final ch = c.first;
     final fl = (f['layout'] as Map<String, Object?>?) ?? {};
     if (ch['t'] != 'frame' || fl.containsKey('dir')) return;
     if (_paintKeys.any(ch.containsKey) ||
         ch.containsKey('__sv') ||
-        ch.containsKey('__bp')) return;
+        ch.containsKey('__bp')) {
+      return;
+    }
     final cl = (ch['layout'] as Map<String, Object?>?) ?? {};
     if (cl.containsKey('pad') && fl.containsKey('pad')) return;
     final p = (fl['pad'] as List?)?.cast<num>() ?? [0, 0, 0, 0];
