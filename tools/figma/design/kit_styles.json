@@ -1,0 +1,235 @@
+{
+  "$schema": "pointer-kit-styles/v1",
+  "widgets": {
+    "amber_pill": {
+      "tokens": {
+        "height": {"type": "number", "value": 34},
+        "padding": {"type": "insets", "value": {"horizontal": 15}},
+        "strokeWidth": {"type": "number", "value": 1.2},
+        "ink": {"type": "color", "value": "noticeTone.text"},
+        "label": {"type": "text", "value": {"style": "body", "fontSize": 12.5, "fontWeight": 700}}
+      }
+    },
+    "app_card": {
+      "tokens": {
+        "padding": {"type": "insets", "value": {"horizontal": 15, "vertical": 13}},
+        "radius": {"type": "radius", "value": "row"},
+        "fill": {"type": "color", "value": "surface"}
+      }
+    },
+    "card_row": {
+      "tokens": {
+        "dividerHeight": {"type": "number", "value": 1},
+        "dividerInset": {"type": "number", "value": 13},
+        "dividerColor": {"type": "color", "value": "divider"},
+        "minHeight": {"type": "number", "value": 52},
+        "padding": {"type": "insets", "value": {"horizontal": 15, "vertical": 8}},
+        "leadingGap": {"type": "number", "value": 10},
+        "badgeGap": {"type": "number", "value": 6},
+        "trailingGap": {"type": "number", "value": "Space.sm"},
+        "title": {"type": "text", "value": {"style": "body", "fontSize": 13, "fontWeight": 700}},
+        "subtitle": {"type": "text", "value": {"style": "caption", "fontSize": 10.5}},
+        "mutedInk": {"type": "color", "value": "textMuted"}
+      }
+    },
+    "circle_icon_button": {
+      "variants": {"filled": "bool"},
+      "tokens": {
+        "size": {"type": "number", "value": "Sizes.iconButton"},
+        "iconSize": {"type": "number", "value": 20},
+        "fill": {"type": "color", "by": "filled", "values": {
+          "true": "accent",
+          "false": "surface"
+        }},
+        "ink": {"type": "color", "by": "filled", "values": {
+          "true": "background",
+          "false": "text"
+        }}
+      }
+    },
+    "code_badge": {
+      "variants": {"tone": "CodeTone"},
+      "tokens": {
+        "width": {"type": "number", "value": 38},
+        "height": {"type": "number", "value": 29},
+        "radius": {"type": "radius", "value": 9},
+        "emptyStrokeWidth": {"type": "number", "value": 1},
+        "emptyStroke": {"type": "color", "value": "outline"},
+        "fill": {"type": "color", "by": "tone", "values": {
+          "neutral": "#FFF0F0EA",
+          "first": "hero",
+          "second": "inverse",
+          "selected": "inverse",
+          "empty": "surface"
+        }},
+        "ink": {"type": "color", "by": "tone", "values": {
+          "neutral": "#FF45453C",
+          "first": "onHero",
+          "second": "hero",
+          "selected": "onInverse",
+          "empty": "text"
+        }},
+        "label": {"type": "text", "value": {"style": "body", "fontSize": 12.5, "fontWeight": 800}}
+      }
+    },
+    "count_badge": {
+      "variants": {"tone": "CountTone", "small": "bool"},
+      "tokens": {
+        "height": {"type": "number", "by": "small", "values": {
+          "true": 16,
+          "false": 24
+        }},
+        "padding": {"type": "insets", "by": "small", "values": {
+          "true": {"horizontal": 6},
+          "false": {"horizontal": 10}
+        }},
+        "radius": {"type": "radius", "by": "small", "values": {
+          "true": 8,
+          "false": 12
+        }},
+        "fill": {"type": "color", "by": "tone", "values": {
+          "waiting": "noticeTone.fill",
+          "on": "hero",
+          "neutral": "mutedTone.fill"
+        }},
+        "ink": {"type": "color", "by": "tone", "values": {
+          "waiting": "noticeTone.text",
+          "on": "onHero",
+          "neutral": "mutedTone.text"
+        }},
+        "label": {"type": "text", "by": "small", "values": {
+          "true": {"style": "caption", "fontSize": 9, "fontWeight": 800},
+          "false": {"style": "caption", "fontSize": 10.5, "fontWeight": 800}
+        }}
+      }
+    },
+    "count_pill": {
+      "variants": {"selected": "bool"},
+      "tokens": {
+        "height": {"type": "number", "value": 38},
+        "padding": {"type": "insets", "value": {"horizontal": 14}},
+        "fill": {"type": "color", "by": "selected", "values": {
+          "true": "hero",
+          "false": "transparent"
+        }},
+        "stroke": {"type": "color", "by": "selected", "values": {
+          "true": "hero",
+          "false": "outline"
+        }},
+        "ink": {"type": "color", "by": "selected", "values": {
+          "true": "onHero",
+          "false": "text"
+        }},
+        "label": {"type": "text", "value": {"style": "caption", "fontSize": 12.5, "fontWeight": 700}}
+      }
+    },
+    "grade_chip": {
+      "tokens": {
+        "minWidth": {"type": "number", "value": "Sizes.gradeChipMinWidth"},
+        "minHeight": {"type": "number", "value": "Sizes.gradeChipHeight"},
+        "padding": {"type": "insets", "value": {"horizontal": 8}},
+        "radius": {"type": "radius", "value": "chip"},
+        "label": {"type": "text", "value": {"style": "gradeChip"}}
+      }
+    },
+    "mini_chip": {
+      "tokens": {
+        "minHeight": {"type": "number", "value": 20},
+        "padding": {"type": "insets", "value": {"horizontal": 8}},
+        "radius": {"type": "radius", "value": 10},
+        "fill": {"type": "color", "value": "surfaceSunken"},
+        "stroke": {"type": "color", "value": "textMuted"},
+        "ink": {"type": "color", "value": "textMuted"},
+        "label": {"type": "text", "value": {"style": "caption", "fontSize": 10.5, "fontWeight": 700}}
+      }
+    },
+    "outlined_pill": {
+      "tokens": {
+        "height": {"type": "number", "value": 42},
+        "padding": {"type": "insets", "value": {"horizontal": 16}},
+        "strokeWidth": {"type": "number", "value": 1.5},
+        "iconGap": {"type": "number", "value": 6},
+        "iconSize": {"type": "number", "value": 16},
+        "ink": {"type": "color", "value": "text"},
+        "label": {"type": "text", "value": {"style": "body", "fontSize": 12.5, "fontWeight": 700}}
+      }
+    },
+    "pill_button": {
+      "variants": {"selected": "bool"},
+      "tokens": {
+        "height": {"type": "number", "value": "Sizes.pill"},
+        "iconOnlyHeight": {"type": "number", "value": "Sizes.pillSmall"},
+        "paddingX": {"type": "number", "value": 15},
+        "iconOnlySize": {"type": "number", "value": 15},
+        "iconSize": {"type": "number", "value": 14},
+        "iconGap": {"type": "number", "value": 6},
+        "fill": {"type": "color", "by": "selected", "values": {
+          "true": "inverse",
+          "false": "transparent"
+        }},
+        "ink": {"type": "color", "by": "selected", "values": {
+          "true": "onInverse",
+          "false": "icon"
+        }},
+        "stroke": {"type": "color", "value": "outline"},
+        "label": {"type": "text", "by": "selected", "values": {
+          "true": {"style": "button", "fontWeight": 700},
+          "false": {"style": "button", "fontWeight": 500}
+        }}
+      }
+    },
+    "stat_card": {
+      "variants": {"hero": "bool", "isDark": "bool"},
+      "tokens": {
+        "padding": {"type": "insets", "value": {"left": 16, "top": 16, "right": 16, "bottom": 14}},
+        "radius": {"type": "radius", "value": "card"},
+        "labelIconSize": {"type": "number", "value": 16},
+        "valueGap": {"type": "number", "value": 1},
+        "captionGap": {"type": "number", "value": 1},
+        "fill": {"type": "color", "by": "hero", "values": {
+          "true": "hero",
+          "false": "surface"
+        }},
+        "ink": {"type": "color", "by": "hero", "values": {
+          "true": "onHero",
+          "false": "text"
+        }},
+        "mutedInk": {"type": "color", "by": "hero", "values": {
+          "true": "onHeroMuted",
+          "false": "textMuted"
+        }},
+        "label": {"type": "text", "value": {"style": "label"}},
+        "value": {"type": "text", "by": "isDark", "values": {
+          "true": {"style": "display", "fontWeight": 800},
+          "false": {"style": "display", "fontWeight": 700}
+        }},
+        "caption": {"type": "text", "value": {"style": "caption"}}
+      }
+    },
+    "tag_badge": {
+      "variants": {"tone": "TagTone"},
+      "tokens": {
+        "height": {"type": "number", "value": 22},
+        "padding": {"type": "insets", "value": {"horizontal": 8}},
+        "radius": {"type": "radius", "value": 11},
+        "fill": {"type": "color", "by": "tone", "values": {
+          "official": {"mix": ["surface", "hero", 0.4]},
+          "yours": "noticeTone.fill",
+          "updated": "hero",
+          "fromParts": "mutedTone.fill",
+          "dropped": "surfaceSunken",
+          "confirm": "inverse"
+        }},
+        "ink": {"type": "color", "by": "tone", "values": {
+          "official": {"light": "#FF1F5240", "dark": "hero"},
+          "yours": "noticeTone.text",
+          "updated": "onHero",
+          "fromParts": "mutedTone.text",
+          "dropped": "textMuted",
+          "confirm": "onInverse"
+        }},
+        "label": {"type": "text", "value": {"style": "caption", "fontSize": 10, "fontWeight": 800, "letterSpacing": 0.3}}
+      }
+    }
+  }
+}
