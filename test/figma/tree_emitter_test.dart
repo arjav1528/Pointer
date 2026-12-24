@@ -1144,6 +1144,136 @@ void main() {
       );
     }
   });
+
+  testWidgets(
+    'fullScroll captures below-the-fold CustomScrollView items and preserves bottom bar and viewport height',
+    (t) async {
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                SliverList.builder(
+                  itemCount: 25,
+                  itemBuilder:
+                      (_, i) => SizedBox(height: 60, child: Text('Row $i')),
+                ),
+              ],
+            ),
+            bottomNavigationBar: const SizedBox(
+              height: 66,
+              child: ColoredBox(color: Colors.black, child: Text('NavBar')),
+            ),
+          ),
+        ),
+      );
+
+      final tree = await figmaTree(t, fullScroll: true);
+
+      expect(tree['h'], 844);
+      expect(t.view.physicalSize, const Size(390, 844));
+      for (final n in _all(tree)) {
+        expect(n.containsKey('__sv'), isFalse);
+        expect(n.containsKey('__bp'), isFalse);
+        expect(n.containsKey('__origH'), isFalse);
+      }
+
+      final scroller = _all(tree).firstWhere(
+        (n) =>
+            n['overflow'] == 'vertical' &&
+            ((n['c'] as List?) ?? const []).any(
+              (c) => (c as Map)['w'] == 'ScrollContent',
+            ),
+      );
+      expect(scroller['clip'], true);
+      expect(scroller['overflow'], 'vertical');
+      expect(scroller['scroll'], [0, 0]);
+
+      final scrollContent = (scroller['c'] as List)
+          .cast<Map<String, Object?>>()
+          .singleWhere((c) => c['w'] == 'ScrollContent');
+      expect(
+        _all(scrollContent).any((n) => (n['text'] as Map?)?['s'] == 'Row 24'),
+        isTrue,
+      );
+      expect(
+        _all(scrollContent).any((n) => (n['text'] as Map?)?['s'] == 'NavBar'),
+        isFalse,
+      );
+
+      double? findAbsY(Map<String, Object?> n, String text, double parentY) {
+        final y = parentY + ((n['y'] as num?) ?? 0).toDouble();
+        if ((n['text'] as Map?)?['s'] == text) return y;
+        for (final c in (n['c'] as List?) ?? const []) {
+          final found = findAbsY(c as Map<String, Object?>, text, y);
+          if (found != null) return found;
+        }
+        return null;
+      }
+
+      final navBarAbsY = findAbsY(tree, 'NavBar', 0);
+      expect(navBarAbsY, isNotNull);
+      expect(navBarAbsY!, lessThan(844));
+    },
+  );
+
+  testWidgets(
+    'fullScroll on short viewport (<600) captures below-the-fold SingleChildScrollView without resizing physicalSize',
+    (t) async {
+      t.view.physicalSize = const Size(390, 560);
+      t.view.devicePixelRatio = 1.0;
+      addTearDown(t.view.reset);
+
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (var i = 0; i < 16; i++)
+                    SizedBox(height: 50, child: Text('ShortItem $i')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final tree = await figmaTree(t, fullScroll: true);
+
+      expect(tree['h'], 560);
+      expect(t.view.physicalSize, const Size(390, 560));
+      for (final n in _all(tree)) {
+        expect(n.containsKey('__sv'), isFalse);
+        expect(n.containsKey('__bp'), isFalse);
+        expect(n.containsKey('__origH'), isFalse);
+      }
+
+      final scroller = _all(tree).firstWhere(
+        (n) =>
+            n['overflow'] == 'vertical' &&
+            ((n['c'] as List?) ?? const []).any(
+              (c) => (c as Map)['w'] == 'ScrollContent',
+            ),
+      );
+      expect(scroller['clip'], true);
+      expect(scroller['overflow'], 'vertical');
+
+      final scrollContent = (scroller['c'] as List)
+          .cast<Map<String, Object?>>()
+          .singleWhere((c) => c['w'] == 'ScrollContent');
+      expect(
+        _all(
+          scrollContent,
+        ).any((n) => (n['text'] as Map?)?['s'] == 'ShortItem 15'),
+        isTrue,
+      );
+    },
+  );
 }
 
 Future<Map<String, Object?>> _framed(
