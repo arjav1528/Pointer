@@ -111,6 +111,31 @@ test('--check: the committed screens are current, and an empty folder is clean',
   });
 });
 
+test('"when" shows a list child only while its bool field is true', () => {
+  const d = fixture();
+  const state = Object.keys(d.states)[0];
+  d.states[state].fields.showMore = 'bool';
+  d.layouts[state].Phone.c.push({ t: 'comp', comp: 'Note', name: 'more', when: 'showMore', props: { text: 'More' } });
+  const v = generateScreen(d, { ...ctx, format: false }).files['lib/features/demo/views/demo_stats_view.g.dart'];
+  assert.match(v, /if \(v\.showMore\) Note\('More'\)/);
+  d.states[state].fields.showMore = 'String';
+  assert.throws(() => generateScreen(d, ctx), /is not a bool/);
+});
+
+test('a header text is wrapped in Semantics(header: true)', () => {
+  const d = fixture();
+  const state = Object.keys(d.states)[0];
+  d.layouts[state].Phone.c.push({ t: 'text', name: 'title', lit: true, text: 'Stats', style: 'title', header: true });
+  const v = generateScreen(d, { ...ctx, format: false }).files['lib/features/demo/views/demo_stats_view.g.dart'];
+  assert.match(v, /Semantics\(\s*header: true,\s*child: Text\('Stats'/);
+});
+
+test('an m_ screen drops its prefix like an s_ screen', () => {
+  const d = fixture();
+  d.screen = 'm_demo_stats';
+  assert.ok(generateScreen(d, { ...ctx, format: false }).files['lib/features/demo/views/demo_stats_view.g.dart']);
+});
+
 test('--check: passes what was written, then reports stale, missing and orphaned files', () => {
   temp((dir) => {
     const args = ['--screens-dir', FIXTURES, '--out-root', dir, '--wiring-dir', path.join(dir, 'wiring')];
